@@ -7,6 +7,10 @@
 
 
 
+## 2026-11-28 - Floating New button
+
+- Let file rows scroll behind the floating New button. Leave room to scroll the last row above it using the button's actual bounds.
+
 ## 2026-11-28 - File selection layout
 
 - Align the bottom of the native file list with the visible selection dock, including when the interface or viewport size changes.

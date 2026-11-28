@@ -2469,6 +2469,8 @@ function nlLay(force){if(!NL||!NLL)return;
   const dockRect=vis(dock)?dock.getBoundingClientRect():null;
   const bottom=dockRect&&dockRect.width>0&&dockRect.height>0?Math.min(vh,dockRect.top):vh;
   const top=Math.max(0,Math.round(r.top)),H=Math.max(0,bottom-top);
+  const fab=$('#fab'),fabRect=vis(fab)?fab.getBoundingClientRect():null;
+  const fp=fabRect&&fabRect.width>0&&fabRect.height>0?Math.min(H,Math.max(0,bottom-fabRect.top)):0;
   const full=vis($('#pv'))||vis($('#dual'))||vis($('#gal'))||vis($('#home'));                       // full-screen viewers: hide the native list
   const holes=[];let dm=0,ps=0;
   ['#fab','#toast','#dlw','#jb','#jp','#ubn'].forEach(q=>{if(NLCH&&!LMLARGE&&!document.documentElement.classList.contains('lm-compact-toolbar')&&NLCHJ!=='0'&&(q==='#fab'||(q==='#toast'&&vis($('#tp')))||q==='#dlw'))return;const e=$(q);if(!vis(e))return;const b=e.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])});
@@ -2480,7 +2482,7 @@ function nlLay(force){if(!NL||!NLL)return;
   if(NLHEAD&&!LMLARGE&&!document.documentElement.classList.contains('lm-compact-toolbar')&&NL.nlHead&&!full){const pr=$('#pathrow'),tr=$('#toolrow');
     if(vis(pr)&&vis(tr)){const a=pr.getBoundingClientRect(),b=tr.getBoundingClientRect(),q=v=>Math.round(v*100)/100;
       if(a.width>0&&a.height>0&&b.height>0)hd=[q(a.left),q(a.top),q(a.width),q(a.height),q(b.height)]}}
-  const j=JSON.stringify({vw:window.innerWidth,dpr:window.devicePixelRatio||1,l:Math.round(r.left*100)/100,t:top,w:Math.round(r.width*100)/100,h:H,v:!full,o:holes,hd:hd,dm:Math.round(dm*100)/100,ps:ps,sq:(S.q||document.body.classList.contains('srch'))?1:0,gc:S.cols,cp:S.view==='compact'?1:0,lg:S.view==='list'&&S.thumb==='l'?1:0});
+  const j=JSON.stringify({vw:window.innerWidth,dpr:window.devicePixelRatio||1,l:Math.round(r.left*100)/100,t:top,w:Math.round(r.width*100)/100,h:H,fp:fp,v:!full,o:holes,hd:hd,dm:Math.round(dm*100)/100,ps:ps,sq:(S.q||document.body.classList.contains('srch'))?1:0,gc:S.cols,cp:S.view==='compact'?1:0,lg:S.view==='list'&&S.thumb==='l'?1:0});
   if(force||j!==NLLAY){NLLAY=j;NL.nlLayout(j)}}
 /* Instant folder entry is done in Kotlin (NlModel + NativeList.tapRow): it builds the next folder's rows itself and shows them on tap;
    go() below still runs as usual and its rows replace them only if they differ. Nothing to do here but send nlCfg() with every render. */

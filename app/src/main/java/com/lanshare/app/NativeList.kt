@@ -903,6 +903,15 @@ class NativeList(private val act: Activity, private val web: WebView) {
     private val states = LinkedHashMap<String, Parcelable>()
     private var lastLay = ""
     private var lastTextScale = UiScale.tf
+    private var fabClearance = 0f
+
+    private fun updateListPadding() {
+        val edge = if (gridOn) Math.round(2f * d) else 0
+        val bottom = edge + Math.round(fabClearance * d)
+        if (rv.paddingLeft != edge || rv.paddingTop != edge || rv.paddingRight != edge || rv.paddingBottom != bottom)
+            rv.setPadding(edge, edge, edge, bottom)
+    }
+
     private fun updateDensity(value: Float): Boolean {
         if (kotlin.math.abs(value - d) < 0.001f && lastTextScale == UiScale.tf) return false
         d = value; lastTextScale = UiScale.tf
@@ -913,8 +922,6 @@ class NativeList(private val act: Activity, private val web: WebView) {
         srl.densityChanged(d)
         sb.densityChanged(d)
         rv.recycledViewPool.clear()
-        val pd = if (gridOn) Math.round(2f * d) else 0
-        rv.setPadding(pd, pd, pd, pd + Math.round(88f * d))
         rv.invalidateItemDecorations()
         ad.notifyDataSetChanged()
         return true
@@ -1131,6 +1138,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
 
     init {
         rv.layoutManager = lm; rv.adapter = ad; rv.itemAnimator = null; rv.setHasFixedSize(true)
+        rv.clipToPadding = false // The floating New button needs scroll clearance, not a clipped footer.
         srl.addView(rv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         srl.onThreshold = { Haptics.play("tick") }   // Lumen 13.5: tick when the pull passes the threshold (NlPullLayout), not when the refresh starts
         srl.setOnRefreshListener { srl.armWatchdog(); emit("refresh", 0) }
@@ -1551,9 +1559,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
         if (grid == gridOn && span == spanN && rv.layoutManager === lm) return
         gridOn = grid; spanN = span
         rv.removeItemDecoration(gap)
-        val pd = if (grid) Math.round(2f * d) else 0
-        // extra room at the end (FAB 56 dp + 16 dp margin + 16 dp air): the last row can be scrolled above the "New folder" button instead of hiding under it
-        rv.setPadding(pd, pd, pd, pd + Math.round(88f * d)); rv.clipToPadding = false
+        updateListPadding()
         if (grid) rv.addItemDecoration(gap)
         lm = if (grid) GridLayoutManager(act, span).also { g ->
             g.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (position >= galStart || rows.getOrNull(position)?.k == "hdr") span else 1 }
@@ -1617,6 +1623,8 @@ class NativeList(private val act: Activity, private val web: WebView) {
         lastLay = json
         val densityAnchor = if (densityChange) captureReflowAnchor() else null
         updateDensity(nextDensity)
+        fabClearance = j.optDouble("fp", 0.0).coerceIn(0.0, j.getDouble("h")).toFloat()
+        updateListPadding()
         val l = (j.getDouble("l") * d).toFloat(); val t = (j.getDouble("t") * d).toFloat()
         val w = (j.getDouble("w") * d).toFloat(); val h = (j.getDouble("h") * d).toFloat()
         val lp = srl.layoutParams as FrameLayout.LayoutParams
