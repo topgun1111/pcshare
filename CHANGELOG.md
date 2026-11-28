@@ -7,6 +7,12 @@
 
 
 
+## 2026-11-28 - Home screen text overflow
+
+### Fixed
+- Keep storage usage and free space inside their card, including in narrow split-screen panes and with larger text.
+- Let the home screen scroll instead of squeezing Browse and Network and tools content.
+
 ## 2026-11-28 - Device discovery sheet
 
 ### Fixed

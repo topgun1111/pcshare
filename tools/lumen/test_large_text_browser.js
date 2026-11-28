@@ -60,4 +60,54 @@ function checkLargeText(errors) {
     }
     viewport.remove();
   }
+  checkHomeReflow(errors, styles);
+}
+
+/* Home layout regression: actual homeShow class structure, including async storage/count updates. */
+function checkHomeReflow(errors, styles) {
+  const hero = '<div class="hero"><div class="top"><span class="ic"></span><div><b>Main storage</b><small>All files on this phone</small></div></div><div class="meter"><i style="width:79%"></i></div><div class="storage-stats"><span>79% used</span><span></span></div></div>';
+  const devices = '<div class="hero"><div class="top"><span class="ic"></span><div><b>Devices</b><small>No devices found yet</small></div></div></div>';
+  const tile = (title, sub) => '<div class="ht"><span class="tb"></span><span class="tt">'+title+'</span><span class="ts">'+sub+'</span></div>';
+  const home = '<div id="home" style="display:flex"><div class="hb"><button></button><h1>LANShare</h1><button></button></div><div class="hbd"><div class="hrow">'+hero+devices+'</div><div class="sec">Browse</div><div class="hg">'+tile('Gallery','Photos')+tile('Videos','Movies and clips')+tile('Downloads','Received files')+'</div><div class="sec">Network and tools</div><div class="hl">'+['Messages','SMB Shares','FTP servers','Cloud servers','Remote shell','Vault'].map(t=>tile(t,'Network folders and files')).join('')+'</div></div></div>';
+  for (const width of [240, 320, 400, 600]) {
+    const viewport = document.createElement('iframe');
+    viewport.style.cssText = 'display:block;width:'+width+'px;height:460px;border:0';
+    document.body.appendChild(viewport);
+    const doc = viewport.contentDocument;
+    doc.open(); doc.write('<!doctype html>'+styles+'<body>'+home+'</body>'); doc.close();
+    const root = doc.documentElement;
+    for (const scale of [100, 125, 160, 200]) {
+      root.classList.toggle('lm-large-text', scale >= 130);
+      for (let size=8;size<=40;size++) root.style.setProperty('--fs-'+size, size*scale/100+'px');
+      const fail = reason => errors.push('Home '+width+'px at '+scale+'%: '+reason);
+      const body = doc.querySelector('.hbd');
+      const stats = doc.querySelectorAll('.storage-stats span');
+      stats[0].textContent='79% used'; stats[1].textContent='';
+      const verify = () => {
+        const within = (child, parent) => {
+          const a=child.getBoundingClientRect(), b=parent.getBoundingClientRect();
+          return a.left>=b.left-1 && a.right<=b.right+1 && a.top>=b.top-1 && a.bottom<=b.bottom+1;
+        };
+        for (const card of doc.querySelectorAll('#home .hero, #home .ht')) {
+          for (const child of card.querySelectorAll('.top,.meter,.storage-stats,.tb,.tt,.ts,b,small,.storage-stats span')) {
+            if (!within(child,card) || child.scrollWidth>child.clientWidth+1 || child.scrollHeight>child.clientHeight+1) fail('content overflows '+card.textContent);
+          }
+        }
+        const meter=doc.querySelector('.meter');
+        if (meter.getBoundingClientRect().height < 7) fail('storage meter collapsed');
+        const children=[...body.children];
+        for (let i=1;i<children.length;i++) if(children[i-1].getBoundingClientRect().bottom>children[i].getBoundingClientRect().top+1) fail('home sections overlap');
+        if(body.scrollWidth>body.clientWidth+1) fail('horizontal home overflow');
+        body.scrollTop=body.scrollHeight;
+        const last=doc.querySelector('.hl .ht:last-child');
+        if(last.getBoundingClientRect().bottom>body.getBoundingClientRect().bottom+1) fail('last tool is unreachable');
+        body.scrollTop=0;
+      };
+      verify();
+      stats[0].textContent='172.9 GB used'; stats[1].textContent='45.4 GB free';
+      doc.querySelector('.hg .ts').textContent='7.2 GB (8644)';
+      verify();
+    }
+    viewport.remove();
+  }
 }

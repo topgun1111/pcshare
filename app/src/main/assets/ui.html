@@ -840,16 +840,17 @@ body.dual #dedge,body.selm #dedge{display:none}
 #home .hrow .hero{flex:1 1 0;min-width:0;padding:var(--sp-4) var(--sp-3);border-radius:var(--r-xl);gap:var(--sp-3);justify-content:space-between}
 #home .hrow .hero .top{flex-direction:column;align-items:flex-start;gap:var(--sp-2)}
 #home .hrow .hero b{font-size:var(--fs-16)}#home .hrow .hero small{display:block;overflow-wrap:anywhere}
-#home .hrow .hero .row{flex-wrap:wrap;gap:0 var(--sp-2)}
-#home .hero .top{display:flex;align-items:center;gap:var(--sp-3)}
+#home .hrow .hero .storage-stats{flex-wrap:wrap;gap:0 var(--sp-2)}
+#home .hero .top{flex:none;min-width:0;display:flex;align-items:center;gap:var(--sp-3)}
+#home .hero .top>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
 #home .hero .ic{flex:none;width:52px;height:52px;border-radius:var(--r-l);background:var(--ac);color:var(--onac);display:flex;align-items:center;justify-content:center}
 #home .hero .ic svg{width:28px;height:28px;fill:currentColor}
 #home .hero b{display:block;font-size:var(--fs-16);font-weight:500}
 #home .hero small{font-size:var(--fs-12);opacity:.8}
-#home .meter{height:8px;border-radius:var(--r-xs);background:color-mix(in srgb,var(--onsel) 18%,transparent);overflow:hidden}
+#home .meter{flex:none;height:8px;border-radius:var(--r-xs);background:color-mix(in srgb,var(--onsel) 18%,transparent);overflow:hidden}
 #home .meter i{display:block;height:100%;width:0;border-radius:var(--r-xs);background:var(--ac);transition:width var(--d-hero) ease}
-#home .hero .row{display:flex;justify-content:space-between;font-size:var(--fs-12);font-variant-numeric:tabular-nums;min-height:15px}
-#home .hero .row{border:0;padding:0;box-shadow:none}   /* the used / free line borrowed the file-list .row divider + padding */
+#home .hero .storage-stats{flex:none;display:flex;justify-content:space-between;align-items:center;font-size:var(--fs-12);font-variant-numeric:tabular-nums;min-height:15px}
+#home .hero .storage-stats>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
 #home .sec{flex:none;font-size:var(--fs-14);font-weight:500;color:var(--mut);padding-left:var(--sp-1);margin-bottom:-8px}
 #home .hg{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2);flex:none}
 #home .ht{background:var(--cont);border-radius:var(--r-xl);padding:var(--sp-3) var(--sp-1) var(--sp-3);display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);min-width:0;cursor:pointer;animation:hmin var(--d-slow) cubic-bezier(.2,.8,.25,1) both;animation-delay:calc(var(--i,0)*50ms);transition:transform var(--d-fast);-webkit-tap-highlight-color:transparent}
@@ -1366,7 +1367,7 @@ html.nldr #dwr{opacity:0}
 #home .hero .ic{width:64px;height:64px}
 #home .hero .ic svg{width:38px;height:38px}
 #home .hrow .hero b{font-size:var(--fs-20)}
-#home .hrow .hero small,#home .hero .row{font-size:var(--fs-14)}
+#home .hrow .hero small,#home .hero .storage-stats{font-size:var(--fs-14)}
 #home .ht{padding:var(--sp-4) var(--sp-1);gap:var(--sp-3);min-height:148px}
 #home .ht .tb{width:72px;height:72px;border-radius:var(--r-xl)}
 #home .ht .tb svg{width:42px;height:42px}
@@ -1396,24 +1397,26 @@ html.nldr #dwr{opacity:0}
 /*LUMEN-UI10:END*/
 /*LUMEN-UI11:BEGIN*/
 /* Main menu 2026-11-14: tonal icons, bigger glyphs, Network and tools as one list, everything stretches to fit one screen (scrolls only on very small screens) */
-#home .hbd{gap:10px;padding-top:6px}
+#home .hbd{min-height:0;gap:10px;padding-top:6px}
 #home .sec{margin-bottom:calc(-1 * var(--sp-1))}
-#home .hrow{flex:1.25 1 auto;min-height:204px}
+/* Keep intrinsic content height in split panes and at larger UI scales; the home body scrolls instead of squeezing cards. */
+#home .hrow{flex:1.25 0 auto;min-height:204px}
 #home .hrow .hero{padding:var(--sp-3);gap:var(--sp-2)}
 #home .hrow .hero .top{gap:var(--sp-2)}
 #home .hrow .hero .ic{width:48px;height:48px}
-#home .hg{flex:.9 1 auto;min-height:128px}
-#home .hl{flex:1.6 1 auto;min-height:270px;display:flex;flex-direction:column;background:var(--cont);border-radius:var(--r-xl);overflow:hidden}
+#home .hg{flex:.9 0 auto;min-height:128px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#home .hl{flex:1.6 0 auto;min-height:270px;display:flex;flex-direction:column;background:var(--cont);border-radius:var(--r-xl);overflow:hidden}
 #home svg.hmx{fill:none!important;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:none}
 #home .ht .tb svg,#home .hero .ic svg{width:66%;height:66%;filter:none}
 #home .hero .ic{width:52px;height:52px}
 #home .hg .ht{min-height:0;justify-content:center;gap:8px}
-#home .hg .ht .tb{width:68px;height:68px;border-radius:22px}
+#home .hg .ht .tb{flex:none;width:68px;max-width:100%;height:68px;border-radius:22px}
+#home .ht :is(.tt,.ts){min-width:0;max-width:100%;overflow-wrap:anywhere}
 #home .ht .tb{background-image:none;box-shadow:none;background-color:color-mix(in srgb,var(--c) 15%,var(--cont));color:var(--c)}
 #home .ht:active .tb{box-shadow:none;background-color:color-mix(in srgb,var(--c) 26%,var(--cont))}
 #home .ht .tt{font-size:var(--fs-14);font-weight:600}
 #home .ht .ts{font-size:var(--fs-12)}
-#home .hl .ht{flex:1 1 0;min-height:54px;border-radius:0;background:transparent;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;grid-template-areas:"i t c" "i s c";column-gap:14px;align-content:center;justify-items:start;align-items:center;padding:0 var(--sp-4);gap:0 14px}
+#home .hl .ht{flex:1 0 auto;min-height:54px;border-radius:0;background:transparent;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;grid-template-areas:"i t c" "i s c";column-gap:14px;align-content:center;justify-items:start;align-items:center;padding:0 var(--sp-4);gap:0 14px}
 #home .hl .ht+.ht{border-top:1px solid var(--bd,rgba(128,128,128,.25))}
 #home .hl .ht:active{transform:none;background:var(--hov)}
 #home .hl .ht .tb{grid-area:i;width:44px;height:44px;border-radius:var(--r-l)}
@@ -1524,7 +1527,7 @@ html.lm-large-text :is(#sortb,#newb){max-width:100%;white-space:normal;overflow-
 html.lm-large-text :is(#sortb,.crumb) svg{flex:none}
 html.lm-large-text #home .hb h1{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
 html.lm-large-text #home .hbd{min-height:0}
-html.lm-large-text #home :is(.ht,.hero) :is(b,small,.tt,.ts,.row){line-height:1.3;overflow-wrap:anywhere}
+html.lm-large-text #home :is(.ht,.hero) :is(b,small,.tt,.ts,.storage-stats){line-height:1.3;overflow-wrap:anywhere}
 html.lm-large-text #gal :is(.gmh,.gb){overflow-wrap:anywhere}
 html.lm-large-text :is(#dock #bar,#gal .gb) .ib{
   min-height:96px;font-size:var(--fs-12);line-height:1.25
@@ -6789,7 +6792,7 @@ function homeShow(){if(window.RSH_X)RSH_X();
   /* storage card: percent from the last known value at once, exact numbers once /api/space answers */
   const hero=E('div','hero');hero.tabIndex=0;hero.setAttribute('role','button');hero.setAttribute('aria-label','Main storage');
   const top=E('div','top'),hi=E('span','ic');hi.innerHTML=hmSvg('ms');const ht=E('div');ht.append(E('b','','Main storage'),E('small','','All files on this phone'));top.append(hi,ht);
-  const mt=E('div','meter'),mi=E('i');mt.append(mi);const rw=E('div','row'),ru=E('span'),rf=E('span');rw.append(ru,rf);hero.append(top,mt,rw);
+  const mt=E('div','meter'),mi=E('i');mt.append(mi);const rw=E('div','storage-stats'),ru=E('span'),rf=E('span');rw.append(ru,rf);hero.append(top,mt,rw);
   /* Devices card: the other half of the top row (was a tile in "Network and tools") */
   const dvc=E('div','hero');dvc.tabIndex=0;dvc.setAttribute('role','button');dvc.setAttribute('aria-label','Devices');
   {const di=E('span','ic'),dt=E('div'),dtop=E('div','top'),dsm=E('small');dsm.id='hmdev';di.innerHTML=hmSvg('dev');dt.append(E('b','','Devices'),dsm);dtop.append(di,dt);dvc.append(dtop);
