@@ -7,6 +7,10 @@
 
 
 
+## 2026-11-28 - Restore file selection on resume
+
+- Refresh selected rows and the action bar when the app returns from the background, without requiring a tap.
+
 ## 2026-11-28 - File selection button alignment
 
 - Keep the larger selection buttons and give their labels a single line so icons stay aligned.

@@ -950,7 +950,7 @@ class MainActivity : Activity() {
      */
     private val wakeR = Runnable { wakeWeb() }
     private fun wakeWeb() {
-        if (!::web.isInitialized) return
+        if (!::web.isInitialized || isFinishing || isDestroyed || wasStopped) return
         try {
             web.onResume(); web.resumeTimers()
             if (web.isAttachedToWindow && web.width > 0) {
@@ -958,7 +958,20 @@ class MainActivity : Activity() {
                 web.visibility = View.INVISIBLE; web.visibility = View.VISIBLE
                 if (hadFocus) web.requestFocus()
             }
-            web.evaluateJavascript("(function(){var b=document.documentElement;if(!b)return;var o=b.style.opacity;b.style.opacity='0.999';requestAnimationFrame(function(){b.style.opacity=o;});})()", null)
+            web.evaluateJavascript(
+                """(function(){
+                    const root = document.documentElement;
+                    if (!root || window.lsWakeFramePending) return;
+                    const opacity = root.style.opacity;
+                    window.lsWakeFramePending = true;
+                    root.style.opacity = '0.999';
+                    requestAnimationFrame(function(){
+                        root.style.opacity = opacity;
+                        window.lsWakeFramePending = false;
+                        if (window.lsNlResync) window.lsNlResync();
+                    });
+                })()""".trimIndent(), null
+            )
             web.scrollBy(0, 1); web.scrollBy(0, -1)
             web.postInvalidateOnAnimation()
             nl.overlay.invalidate()
@@ -1010,7 +1023,11 @@ class MainActivity : Activity() {
 
     private var wasStopped = false
     /** The app went fully to the background (minimized / another app in front): on return the WebView's compositor can stay stalled = white screen until a touch. [wakeWeb] fixes that. */
-    override fun onStop() { super.onStop(); wasStopped = true }
+    override fun onStop() {
+        wasStopped = true
+        window.decorView.handler?.removeCallbacks(wakeR)
+        super.onStop()
+    }
 
     override fun onResume() {
         super.onResume()

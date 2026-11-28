@@ -2494,7 +2494,7 @@ function nlLay(force){if(!NL||!NLL)return;
    go() below still runs as usual and its rows replace them only if they differ. Nothing to do here but send nlCfg() with every render. */
 let NLBOOT=true;
 window.nlBoot=()=>{if(NLBOOT){NLBOOT=false;if(NL&&NL.nlBoot)NL.nlBoot()}};
-window.nlSyncSel=()=>{if(!NL||!NLL)return;const s=[];NLL.forEach((i,x)=>{if(!i._h&&!i._hd&&S.sel.has(i.name))s.push(x)});const j=JSON.stringify(s);if(j!==NLSEL){NLSEL=j;NL.nlSel(j)}};
+window.nlSyncSel=(force=false)=>{if(!NL||!NLL)return;const s=[];NLL.forEach((i,x)=>{if(!i._h&&!i._hd&&S.sel.has(i.name))s.push(x)});const j=JSON.stringify(s);if(force||j!==NLSEL){NLSEL=j;NL.nlSel(j)}};
 window.nlRe=()=>{if(NLL)nlRender(NLL,NLP0,NLGN)};
 window.nlPatch=ch=>{if(!NL||!NLL)return;const CP=S.view==='compact',p=[];                       // folder item counts arrived: send only the changed rows
   NLL.forEach((i,x)=>{if(ch.has(i)&&!i._h&&!i._hd){const a=nlA(i,CP);if(!(CP&&S.sort==='date'&&i.mtime))p.push([x,a])}});
@@ -2672,7 +2672,7 @@ window.nlDr=(k,i,j,v)=>{
   else if(k==='f'){const b=$('#dfoot').children[j];if(b)b.click()}};
 if(NL)setInterval(()=>{if(NLL)nlLay();nlSrPush();nlChPush();nlDrTick()},150);
 // app came back from the background: forget what the native side was last told and push everything again (drawer / bars can be out of step after a long pause)
-window.lsNlResync=()=>{try{lmScaleSync();NLCHJ='';NLSRJ='';NLDRJ='';NLDRK='?';NLDRQ=0;if(window.nlLay&&NLL)nlLay(true);nlSrPush();nlChPush();nlDrTick()}catch(e){}};
+window.lsNlResync=()=>{try{lmScaleSync();NLCHJ='';NLSRJ='';NLDRJ='';NLDRK='?';NLDRQ=0;window.nlSyncSel(true);if(window.nlLay&&NLL)nlLay(true);nlSrPush();nlChPush();nlDrTick()}catch(e){}};
 if(NL&&window.visualViewport){let vpRaf=0;visualViewport.addEventListener('resize',()=>{if(!vpRaf)vpRaf=requestAnimationFrame(()=>{vpRaf=0;try{if(NLL)nlLay();nlSrPush();nlChPush()}catch(e){}})},{passive:true})}
 /* ---- gallery albums: the Pictures folder shows its sub-folders as big cover cards ---- */
 const galRoot=()=>/^\/@(gallery|videos)$/.test(S.path),galVid=()=>S.path==='/@videos';   // virtual locations (not folders): /@gallery = albums of pictures, /@videos = albums of videos; /Pictures and /Movies are plain folders again
