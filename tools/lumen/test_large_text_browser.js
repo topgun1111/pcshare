@@ -62,6 +62,7 @@ function checkLargeText(errors) {
   }
   checkHomeReflow(errors, styles);
   checkCompactToast(errors, styles);
+  checkCombinedScale(errors, styles);
 }
 
 /* Home layout regression: actual homeShow class structure, including async storage/count updates. */
@@ -136,4 +137,32 @@ function checkCompactToast(errors, styles) {
     }
     frame.remove();
   }
+}
+
+/* Exercise the real scaling policy at every selectable slider combination. */
+function checkCombinedScale(errors, styles) {
+  const {profile,fit}=new Function(document.getElementById('scale-source').textContent+';return {profile:lmScaleProfile,fit:lmFitColumns}')();
+  const frame=document.createElement('iframe');
+  frame.style.cssText='display:block;width:320px;height:560px;border:0';
+  document.body.appendChild(frame);
+  const doc=frame.contentDocument;
+  doc.open();doc.write('<!doctype html>'+styles+'<body><header id="top"><div class="bar mainb"><button class="ibtn" id="menub"></button><div class="ttl"><h1>LANShare</h1></div>'+['srch','tune','scan','dualb','cog','topmore'].map(id=>'<button class="ibtn" id="'+id+'"></button>').join('')+'</div></header></body>');doc.close();
+  const root=doc.documentElement, win=frame.contentWindow;
+  let failed=false;
+  for(const physical of [320,400,600,960])for(let iface=80;iface<=160;iface+=5){
+    const width=Math.round(physical*100/iface);
+    frame.style.width=width+'px';
+    for(let text=80;text<=200;text+=5){
+      const p=profile(width,text),cap=fit(8,width,text);
+      root.classList.toggle('lm-large-text',p.large);root.classList.toggle('lm-compact-toolbar',p.compact);
+      root.style.setProperty('--fs-16',16*text/100+'px');
+      root.style.setProperty('--fs-20',20*text/100+'px');
+      const visible=[...doc.querySelectorAll('#top button')].filter(b=>win.getComputedStyle(b).display!=='none');
+      const fail=reason=>{if(!failed){errors.push('Combined scale '+physical+'dp '+iface+'/'+text+': '+reason);failed=true}};
+      if(cap<1||cap>8||cap!==p.columns)fail('invalid grid cap');
+      if(p.compact&&(!visible.some(b=>b.id==='topmore')||visible.some(b=>['tune','scan','cog'].includes(b.id))))fail('toolbar overflow not delegated');
+      for(const b of visible){const r=b.getBoundingClientRect();if(r.left<0||r.right>win.innerWidth+1)fail('toolbar action outside viewport')}
+    }
+  }
+  frame.remove();
 }

@@ -148,6 +148,9 @@ def browser_errors(page, themes):
     <button class="tbtn dngf"></button><pre id="contrast-results"></pre>"""
     script = "\n".join((gen.here / name).read_text(encoding="utf-8") for name in
                        ("custom.js", "test_large_text_browser.js", "test_sort_browser.js", "test_glass_browser.js", "test_buttons_browser.js", "test_fields_browser.js", "test_filenames_browser.js", "test_dock_browser.js", "test_motion_browser.js", "test_navigation_browser.js", "test_contrast_browser.js"))
+    start = page.index("/*LUMEN-COMBINED-SCALE:BEGIN*/")
+    end = page.index("/*LUMEN-COMBINED-SCALE:END*/")
+    scale_source = page[start:end]
     start, end = page.index("function openSort(){"), page.index("function openView(){")
     sort_source = page[start:end]
     start, end = page.index("function glassPick(){"), page.index("function glassApply(){")
@@ -194,6 +197,7 @@ def browser_errors(page, themes):
             document = ("<!doctype html><meta charset=utf-8>" + css
                         + "<style>*{transition:none!important;animation:none!important}</style>" + fixtures
                         + '<script type="application/json" id="contrast-themes">' + json.dumps(themes)
+                        + '</script><script type="text/plain" id="scale-source">' + scale_source
                         + '</script><script type="text/plain" id="sort-source">' + sort_source
                         + '</script><script type="text/plain" id="glass-source">' + glass_source
                         + '</script><script type="text/plain" id="button-state-source">' + button_source

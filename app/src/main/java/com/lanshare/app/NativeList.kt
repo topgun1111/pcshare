@@ -1111,7 +1111,13 @@ class NativeList(private val act: Activity, private val web: WebView) {
         val gk = arrayOfNulls<String>(5); val gj = arrayOfNulls<Future<*>>(5)
     }
 
-    private fun galSpan() = if ((if (overlay.listRect.width() > 0f) overlay.listRect.width() else web.width.toFloat()) / d >= 600f) 5 else 3   // Lumen 9.4: the list is narrower than the window beside the permanent drawer
+    private fun contentDp() = (if (overlay.listRect.width() > 0f) overlay.listRect.width() else web.width.toFloat()) / d
+    private fun fitColumns(preferred: Int, width: Float): Int {
+        if (!width.isFinite() || width <= 0f) return preferred
+        val cap = ((width - 8f).coerceAtLeast(0f) / (56f * maxOf(1f, UiScale.tf))).toInt().coerceIn(1, 8)
+        return preferred.coerceIn(1, cap)
+    }
+    private fun galSpan() = fitColumns(if (contentDp() >= 600f) 5 else 3, contentDp())   // Lumen 9.4: the list is narrower than the window beside the permanent drawer
     private fun galRowCount() = if (rows.size > galStart) (rows.size - galStart + gs - 1) / gs else 0
     /** combined row index -> adapter position */
     private fun posOf(i: Int) = if (i < galStart) i else galStart + (i - galStart) / gs
@@ -1541,7 +1547,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
     /** List = LinearLayoutManager; grid view = GridLayoutManager (5 columns, 2 in picture folders, 4 / 3 from 600 dp), cards 2 dp apart (item offset 1 each side), 3 dp from the screen edge (rv padding 2 + offset 1). */
     private fun ensureMgr(grid: Boolean) {
         val contentDp = (if (overlay.listRect.width() > 0f) overlay.listRect.width() else web.width.toFloat()) / d
-        val span = if (grid) (if (gcols in 2..8) gcols else if (contentDp >= 600f) (if (imgMode) 3 else 4) else (if (imgMode) 2 else 5)) else 1
+        val span = if (grid) fitColumns(if (gcols in 2..8) gcols else if (contentDp >= 600f) (if (imgMode) 3 else 4) else (if (imgMode) 2 else 5), contentDp) else 1
         if (grid == gridOn && span == spanN && rv.layoutManager === lm) return
         gridOn = grid; spanN = span
         rv.removeItemDecoration(gap)

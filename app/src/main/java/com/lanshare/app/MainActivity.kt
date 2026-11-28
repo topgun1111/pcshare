@@ -647,6 +647,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun prefSet(k: String, v: String) { try { if (k.startsWith("ls_") && v.length < 1_500_000) getSharedPreferences("ui_prefs", Context.MODE_PRIVATE).edit().putString(k, v).apply() } catch (_: Throwable) { } }
         @JavascriptInterface fun uiGet(): String = UiScale.iface(this@MainActivity).toString() + "," + UiScale.text(this@MainActivity)
         @JavascriptInterface fun uiEffectiveText(): Int = UiScale.effectiveText(this@MainActivity)
+        @JavascriptInterface fun uiSystemText(): Int = UiScale.systemText()
         /** Settings > Exit app: stops the sharing service (the notification's Stop button does the same), closes the screen and ends the process. */
         @JavascriptInterface fun exitApp() {
             runOnUiThread {

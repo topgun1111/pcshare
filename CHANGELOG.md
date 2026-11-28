@@ -7,6 +7,15 @@
 
 
 
+## 2026-11-28 - Adaptive interface and text size
+
+### Added
+- Preview interface size and text size together before applying settings.
+
+### Fixed
+- Move secondary toolbar actions into More on narrow panes, and keep the clipboard and settings buttons readable.
+- Reduce grid columns when there is not enough space for the chosen text size without overwriting saved column preferences.
+
 ## 2026-11-28 - Compact toast messages
 
 ### Fixed

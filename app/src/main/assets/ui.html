@@ -1535,6 +1535,43 @@ html.lm-large-text :is(#dock #bar,#gal .gb) .ib{
 html.lm-large-text #fab{max-width:calc(100% - 32px);height:auto;min-height:56px;white-space:normal;overflow-wrap:anywhere}
 html.lm-large-text #fab.extract-action{width:auto;min-width:72px;padding-inline:var(--sp-2)}
 html.lm-large-text #toast .ta{float:none;max-width:100%;margin:0}
+
+/* Combined display scaling: narrow layout widths include the interface multiplier. */
+#topmore{display:none}
+html.lm-compact-toolbar #topmore{display:grid}
+html.lm-compact-toolbar #top :is(#tune,#scan,#cog,#dualb){display:none!important}
+html.lm-compact-toolbar .bar.mainb{height:auto;min-height:40px;flex-wrap:wrap}
+html.lm-compact-toolbar .bar.mainb .ttl{order:-1;flex-basis:100%;min-height:32px;justify-content:flex-start;padding:var(--sp-1)}
+html.lm-compact-toolbar .bar.mainb .ttl h1{white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+html.lm-compact-toolbar #srow{height:auto;min-height:52px;flex-wrap:wrap}
+html.lm-compact-toolbar #sq{flex:1 1 60%;max-width:100%}
+html.lm-compact-toolbar #srow button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+html.lm-compact-toolbar #toolrow{flex-wrap:wrap}
+html.lm-compact-toolbar #sum{flex:1 1 100%;white-space:normal;overflow-wrap:anywhere}
+html.lm-compact-toolbar #sortb{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
+html:is(.lm-large-text,.lm-compact-toolbar) :is(#clip,#gal .gpst){flex-wrap:wrap}
+html:is(.lm-large-text,.lm-compact-toolbar) :is(#clip,#gal .gpst)>span{flex:1 1 100%;white-space:normal;overflow-wrap:anywhere}
+html:is(.lm-large-text,.lm-compact-toolbar) :is(#clip,#gal .gpst) .tbtn{min-width:0;max-width:100%;height:auto;min-height:48px;white-space:normal;overflow-wrap:anywhere}
+html:is(.lm-large-text,.lm-compact-toolbar) #sheet .set .tbtn{min-width:0;max-width:100%;height:auto;min-height:48px;white-space:normal;overflow-wrap:anywhere}
+html:is(.lm-large-text,.lm-compact-toolbar) #sheet .lm-scale-actions{flex-wrap:wrap}
+html.lm-compact-toolbar #home .hrow{flex-direction:column;min-height:0}
+html.lm-compact-toolbar #home .hrow .hero{flex:auto}
+html.lm-compact-toolbar #home .hb button{width:40px;height:48px}
+html.lm-compact-toolbar #home .hb button svg{width:32px;height:32px;min-height:0;padding:0}
+html.lm-compact-toolbar #home .hb h1{font-size:var(--fs-20);line-height:1.2}
+html.lm-compact-toolbar #home .hg{grid-template-columns:repeat(2,minmax(0,1fr))}
+html:is(.lm-large-text,.lm-compact-toolbar) #list.v-compact .nm{display:block}
+html:is(.lm-large-text,.lm-compact-toolbar) #list .nm small{flex-wrap:wrap;overflow-wrap:anywhere}
+html #list.v-grid{grid-template-columns:repeat(min(var(--lm-grid-preferred,2),var(--lm-max-cols,8)),minmax(0,1fr))}
+html #list .albums{grid-template-columns:repeat(min(var(--lm-album-preferred,2),var(--lm-max-cols,8)),minmax(0,1fr))}
+html #list .gal{grid-template-columns:repeat(min(var(--lm-video-preferred,3),var(--lm-max-cols,8)),minmax(0,1fr))}
+html #gal .gg{grid-template-columns:repeat(min(var(--pc,var(--lm-gallery-preferred,3)),var(--lm-max-cols,8)),minmax(0,1fr))}
+.lm-scale-preview{border:1px solid var(--bd);border-radius:var(--r-l);padding:var(--sp-2);overflow:hidden;display:flex;flex-direction:column;gap:var(--sp-2)}
+.lm-scale-preview .lm-scale-sample{display:flex;align-items:center;gap:var(--sp-2);min-width:0;background:var(--sel);color:var(--onsel);border-radius:var(--r-m)}
+.lm-scale-preview .lm-scale-sample svg{min-height:0;padding:0;flex:none}
+.lm-scale-preview .lm-scale-sample div{min-width:0;overflow-wrap:anywhere}
+.lm-scale-preview .lm-scale-sample small{display:block}
+
 @media(max-width:480px){
   html.lm-large-text .bar.mainb .ttl{order:-1;flex-basis:100%;min-height:48px}
   html.lm-large-text .bar.mainb .ttl h1{white-space:normal;overflow-wrap:anywhere}
@@ -1545,7 +1582,7 @@ html.lm-large-text #toast .ta{float:none;max-width:100%;margin:0}
 </head><body>
 <header id=top>
   <div class="bar mainb"><button class=ibtn id=menub aria-label="Menu" data-i=menu></button><div class=ttl><h1 id=ht>Main</h1><button id=nm><span id=nmt></span><span data-i=edit></span></button></div>
-    <button class=ibtn id=srch aria-label=Search data-i=search></button><button class=ibtn id=tune aria-label="View options" data-i=tune></button><button class=ibtn id=scan aria-label=Refresh data-i=refresh></button><button class=ibtn id=dualb aria-label="Split screen" data-i=vsplit></button><button class=ibtn id=vlock aria-label="Lock vault" data-i=lock style="display:none"></button><button class=ibtn id=cog aria-label=Settings data-i=settings></button></div>
+    <button class=ibtn id=srch aria-label=Search data-i=search></button><button class=ibtn id=tune aria-label="View options" data-i=tune></button><button class=ibtn id=scan aria-label=Refresh data-i=refresh></button><button class=ibtn id=dualb aria-label="Split screen" data-i=vsplit></button><button class=ibtn id=vlock aria-label="Lock vault" data-i=lock style="display:none"></button><button class=ibtn id=cog aria-label=Settings data-i=settings></button><button class=ibtn id=topmore aria-label="More toolbar actions" data-i=more></button></div>
   <div class="bar selb"><button class=ibtn id=xsel aria-label=Cancel data-i=close></button><h2 id=selcount></h2><button class=ibtn id=allsel aria-label="Select all" data-i=selall></button></div>
   <div id=srow><button class=ibtn id=sback aria-label=Back data-i=back></button><input id=sq type=search placeholder="Search in this folder" autocomplete=off><button class=ibtn id=scont aria-label="Search inside Word / Excel / PowerPoint files" title="Search inside Word / Excel / PowerPoint files" style="font:600 12px sans-serif;width:auto;padding:0 var(--sp-2)">In files</button><button class=ibtn id=suall aria-label="Search the whole phone" title="Search the whole phone" style="font:600 12px sans-serif;width:auto;padding:0 var(--sp-2)">Phone</button><button class=ibtn id=sclr aria-label=Clear data-i=close></button></div>
   <div id=peers></div><div id=hint></div><div id=free></div>
@@ -2309,8 +2346,33 @@ let NLL=null,NLP0='',NLPAL='',NLLAY='',NLSEL='',NLGN=0;
 const NLON=(()=>{try{return localStorage.getItem('ls_nl')!=='0'}catch(e){return true}})();
 /* native Sort / View sheets (Kotlin: NlSheets.kt) and native search box (NlSearch.kt). Kill switches: localStorage ls_nls='0' / ls_nlq='0', NativeList.SHEETS / NativeList.SEARCH = false. */
 const NLSH=(()=>{try{return !!NL&&!KID&&!!NL.nlSort&&!!NL.nlSheets&&NL.nlSheets()&&localStorage.getItem('ls_nls')!=='0'}catch(e){return false}})();
-const LMLARGE=(()=>{try{return (window.LSAndroid&&LSAndroid.uiEffectiveText&&LSAndroid.uiEffectiveText())>=130}catch(_){return false}})();
-document.documentElement.classList.toggle('lm-large-text',LMLARGE);
+/*LUMEN-COMBINED-SCALE:BEGIN*/
+function lmScaleProfile(width,text){
+  width=Number.isFinite(width)&&width>0?width:320;
+  text=Number.isFinite(text)&&text>0?Math.min(200,Math.max(80,text)):100;
+  const large=text>=130, compact=width<320||(large&&width<480);
+  return {large,compact,columns:Math.max(1,Math.min(8,Math.floor(Math.max(0,width-8)/(56*Math.max(1,text/100)))))};
+}
+function lmFitColumns(preferred,width,text){
+  return Math.max(1,Math.min(preferred||1,lmScaleProfile(width,text).columns));
+}
+/*LUMEN-COMBINED-SCALE:END*/
+function lmTextPercent(){try{return +LSAndroid.uiEffectiveText()||100}catch(_){return 100}}
+let LMLARGE=false;
+function lmScaleSync(){
+  const h=document.documentElement, width=Math.max(1,innerWidth-(h.classList.contains('dperm')?320:0)),p=lmScaleProfile(width,lmTextPercent());
+  LMLARGE=p.large;
+  h.classList.toggle('lm-large-text',p.large);
+  h.classList.toggle('lm-compact-toolbar',p.compact);
+  h.style.setProperty('--lm-max-cols',p.columns);
+  h.style.setProperty('--lm-grid-preferred',width>=600?4:2);
+  h.style.setProperty('--lm-album-preferred',width>=900?4:width>=600?3:2);
+  h.style.setProperty('--lm-video-preferred',width>=600?5:3);
+  h.style.setProperty('--lm-gallery-preferred',innerWidth>=900?7:innerWidth>=600?5:3);
+}
+lmScaleSync();
+addEventListener('resize',lmScaleSync);
+
 const NLSR=(()=>{try{return !LMLARGE&&!!NL&&!KID&&!!NL.nlSearch&&!!NL.nlSearchOk&&NL.nlSearchOk()&&localStorage.getItem('ls_nlq')!=='0'}catch(e){return false}})();
 function nlSheetState(){const W=window.innerWidth,o={cols:S.cols,gal:galRoot()?1:0,ec:galRoot()?(W>=900?4:W>=600?3:2):(W>=600?4:5),view:S.view,thumb:S.thumb,sort:S.sort,asc:S.asc?1:0,hid:showHid()?1:0,p:JSON.parse(nlPal()),lb:{},ic:{vlist:IC.vlist,vcomp:IC.vcomp,vgrid:IC.vgrid,img:IC.img}};
   Object.keys(SORTS).forEach(k=>o.lb[k]=SORTS[k].t);return JSON.stringify(o)}
@@ -2399,13 +2461,13 @@ function nlLay(force){if(!NL||!NLL)return;
   const top=Math.max(0,Math.round(r.top)),H=Math.max(0,vh-dh-top);
   const full=vis($('#pv'))||vis($('#dual'))||vis($('#gal'))||vis($('#home'));                       // full-screen viewers: hide the native list
   const holes=[];let dm=0,ps=0;
-  ['#fab','#toast','#dlw','#jb','#jp','#ubn'].forEach(q=>{if(NLCH&&NLCHJ!=='0'&&(q==='#fab'||(q==='#toast'&&vis($('#tp')))||q==='#dlw'))return;const e=$(q);if(!vis(e))return;const b=e.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])});
+  ['#fab','#toast','#dlw','#jb','#jp','#ubn'].forEach(q=>{if(NLCH&&!LMLARGE&&!document.documentElement.classList.contains('lm-compact-toolbar')&&NLCHJ!=='0'&&(q==='#fab'||(q==='#toast'&&vis($('#tp')))||q==='#dlw'))return;const e=$(q);if(!vis(e))return;const b=e.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])});
   ['#sheet','#dlg','#pcs','#pq'].forEach(q=>{const e=$(q);if(vis(e)){dm=Math.max(dm,0.42);ps=1;const c=e.firstElementChild;if(c){const b=c.getBoundingClientRect();holes.push([b.left,b.top,b.right,b.bottom])}}});
   {const dc=$('.dsc'),dmn=dc&&vis(dc)?dc.querySelector('.dmn'):null;if(dc&&vis(dc)){dm=Math.max(dm,0.18);ps=1}   /* popup scrim lives in the page: send ALL touches to it, or a tap outside the menu lands on the native list and the menu never closes */
     if(dmn){const b=dmn.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])}}   // dock "More" popup: the native list would otherwise cover it
   const sc=$('#dscrim');if(sc&&vis(sc)){const o=parseFloat(getComputedStyle(sc).opacity)||0;dm=Math.max(dm,o);ps=1;const w=$('#dwr');if(w){const b=w.getBoundingClientRect();holes.push([b.left,b.top,b.right,b.bottom])}}
   let hd=null;                                                         // native path bar + tool row sit exactly on top of these two rows
-  if(NLHEAD&&NL.nlHead&&!full){const pr=$('#pathrow'),tr=$('#toolrow');
+  if(NLHEAD&&!LMLARGE&&!document.documentElement.classList.contains('lm-compact-toolbar')&&NL.nlHead&&!full){const pr=$('#pathrow'),tr=$('#toolrow');
     if(vis(pr)&&vis(tr)){const a=pr.getBoundingClientRect(),b=tr.getBoundingClientRect(),q=v=>Math.round(v*100)/100;
       if(a.width>0&&a.height>0&&b.height>0)hd=[q(a.left),q(a.top),q(a.width),q(a.height),q(b.height)]}}
   const j=JSON.stringify({vw:window.innerWidth,dpr:window.devicePixelRatio||1,l:Math.round(r.left*100)/100,t:top,w:Math.round(r.width*100)/100,h:H,v:!full,o:holes,hd:hd,dm:Math.round(dm*100)/100,ps:ps,sq:(S.q||document.body.classList.contains('srch'))?1:0,gc:S.cols,cp:S.view==='compact'?1:0,lg:S.view==='list'&&S.thumb==='l'?1:0});
@@ -2457,7 +2519,7 @@ window.nlOn=(ev,x)=>{
 /* native app chrome (Kotlin: NlChrome.kt): top bar / selection bar, New-folder button, bottom dock + clipboard strip, snackbar, download cards.
    Same scheme as the path bar: the HTML elements stay underneath and keep all behaviour; Kotlin draws on top of their exact rects and a tap comes back as nlCh() which clicks the HTML twin.
    Hidden (so the page's own look shows) while a dialog / sheet / drawer / viewer / split screen is up. Kill switches: localStorage ls_nlc='0' or NlChrome.ENABLED=false. */
-const NLCH=(()=>{try{return !LMLARGE&&!!NL&&!KID&&!!NL.nlChrome&&!!NL.nlChromeOk&&NL.nlChromeOk()&&localStorage.getItem('ls_nlc')!=='0'}catch(e){return false}})();
+const NLCH=(()=>{try{return !!NL&&!KID&&!!NL.nlChrome&&!!NL.nlChromeOk&&NL.nlChromeOk()&&localStorage.getItem('ls_nlc')!=='0'}catch(e){return false}})();
 let NLCHJ='0';const NLICN={};
 // SVG path with arc flags written out with spaces ("a1 1 0 001 1" -> "a 1 1 0 0 0 1 1") so Android's PathParser reads every icon the same way the browser does
 function nlNormPath(d){const out=[];let i=0,cmd='';
@@ -2479,7 +2541,7 @@ function nlChPush(){if(!NLCH)return;
   const vis=e=>{if(!e)return false;const c=getComputedStyle(e);return c.display!=='none'&&c.visibility!=='hidden'};
   const q2=v=>Math.round(v*100)/100;
   const rc=e=>{if(!vis(e))return null;const b=e.getBoundingClientRect();return(b.width>0&&b.height>0)?[q2(b.left),q2(b.top),q2(b.width),q2(b.height)]:null};
-  let modal=0,all=0;
+  let modal=0,all=(LMLARGE||document.documentElement.classList.contains('lm-compact-toolbar'))?1:0;
   ['#sheet','#dlg','#pcs','#pq','.dsc'].forEach(q=>{if(vis($(q)))modal=1});
   ['#pv','#dual','#gal','#home'].forEach(q=>{if(vis($(q)))all=1});
   const sc=$('#dscrim');if((document.body.classList.contains('dopen')&&!document.documentElement.classList.contains('dperm'))||(sc&&vis(sc)&&(parseFloat(getComputedStyle(sc).opacity)||0)>0))all=1;
@@ -2591,7 +2653,7 @@ window.nlDr=(k,i,j,v)=>{
   else if(k==='f'){const b=$('#dfoot').children[j];if(b)b.click()}};
 if(NL)setInterval(()=>{if(NLL)nlLay();nlSrPush();nlChPush();nlDrTick()},150);
 // app came back from the background: forget what the native side was last told and push everything again (drawer / bars can be out of step after a long pause)
-window.lsNlResync=()=>{try{NLCHJ='';NLSRJ='';NLDRJ='';NLDRK='?';NLDRQ=0;if(window.nlLay&&NLL)nlLay(true);nlSrPush();nlChPush();nlDrTick()}catch(e){}};
+window.lsNlResync=()=>{try{lmScaleSync();NLCHJ='';NLSRJ='';NLDRJ='';NLDRK='?';NLDRQ=0;if(window.nlLay&&NLL)nlLay(true);nlSrPush();nlChPush();nlDrTick()}catch(e){}};
 if(NL&&window.visualViewport){let vpRaf=0;visualViewport.addEventListener('resize',()=>{if(!vpRaf)vpRaf=requestAnimationFrame(()=>{vpRaf=0;try{if(NLL)nlLay();nlSrPush();nlChPush()}catch(e){}})},{passive:true})}
 /* ---- gallery albums: the Pictures folder shows its sub-folders as big cover cards ---- */
 const galRoot=()=>/^\/@(gallery|videos)$/.test(S.path),galVid=()=>S.path==='/@videos';   // virtual locations (not folders): /@gallery = albums of pictures, /@videos = albums of videos; /Pictures and /Movies are plain folders again
@@ -2706,7 +2768,7 @@ function pullBind(sc,box,go,ok){
     if(dy>=16&&dy*0.5>=TH){box.classList.add('go');lab.textContent='Refreshing\u2026';setH(46);setTimeout(go,150)}else reset()};
   sc.addEventListener('touchend',end);sc.addEventListener('touchcancel',end)}
 /* video thumbnail size for the album grid: a wide frame is centre-cropped to a square cell, so its long side must be ~1.8 x the cell width in device pixels (folded vs unfolded phone, 2-7 columns) or it gets upscaled and grainy */
-function vidTier(gg,img){const W=(gg&&gg.clientWidth)||window.innerWidth,pc=+getComputedStyle(gg).getPropertyValue('--pc')||(window.innerWidth>=900?7:window.innerWidth>=600?5:3),cell=W/pc*(window.devicePixelRatio||1);
+function vidTier(gg,img){const W=(gg&&gg.clientWidth)||window.innerWidth,pc=lmFitColumns(+getComputedStyle(gg).getPropertyValue('--pc')||(window.innerWidth>=900?7:window.innerWidth>=600?5:3),W,lmTextPercent()),cell=W/pc*(window.devicePixelRatio||1);
   if(img){const n=cell*1.4;return n<=620?0:n<=980?960:1400}   // photos: base 600 px thumbnail; 4:3 cropped to a square
   const n=cell*1.8;return n<=420?0:n<=660?640:1000}
 function galView(a){
@@ -3147,7 +3209,7 @@ function render(){
   const AL=GALM?V.filter(i=>i.dir):[];
   const LIST0=(GV.length||AL.length)?V.filter(i=>GV.indexOf(i)<0&&AL.indexOf(i)<0):V,
     LIST=GALM&&galVid()?LIST0.filter(i=>!i.dir&&kind(i)==='vid'):LIST0;   // Movies: no pictures / php / other files between the albums and the videos
-  {const f=LIST.filter(i=>!i.dir),n=f.filter(i=>kind(i)==='img').length;l.classList.toggle('imgf',S.view==='grid'&&!AR&&n>0&&n*2>=f.length)}   // image folder: see #list.imgf
+  {const f=LIST.filter(i=>!i.dir),n=f.filter(i=>kind(i)==='img').length;l.classList.toggle('imgf',S.view==='grid'&&!AR&&n>0&&n*2>=f.length);if(S.cols)l.style.setProperty('--lm-grid-preferred',S.cols);else if(l.classList.contains('imgf'))l.style.setProperty('--lm-grid-preferred',l.clientWidth>=600?3:2);else l.style.removeProperty('--lm-grid-preferred')}   // image folder: see #list.imgf
   const SR=srRows();
   if(!GALM&&nlUse(LIST.length+GV.length)){const HR=SR||[];nlHeadPush(V);nlRender(LIST.concat(HR,GV),P0,LIST.length+HR.length);S.rg++;THQ.length=0;renderBar();return}
   if(NLL){NLL=null;NLSEL='';NLLAY='';NL.nlHide();$('#top').classList.toggle('el',(window.scrollY||0)>4)}
@@ -3187,7 +3249,7 @@ function render(){
     if(sent){window._rIO=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))more()},{rootMargin:'1500px'});window._rIO.observe(sent)}}
   else{while(nShown<LIST.length)more()}
   S.rg++;THQ.length=0;
-  if(GALM){const ab=E('div','albums'),hideOn=LD('ls_galhide','1')==='1';if(S.cols)ab.style.gridTemplateColumns='repeat('+S.cols+',1fr)';   // View pane: 2 / 3 / 4 columns of album cards
+  if(GALM){const ab=E('div','albums'),hideOn=LD('ls_galhide','1')==='1';if(S.cols)ab.style.setProperty('--lm-album-preferred',S.cols);   // View pane: 2 / 3 / 4 columns of album cards
       // small albums (1 file) and Android resource folders (mipmap-*, drawable-* ...) are hidden unless switched on
     const gk=galVid()?'vid':'img',rem=S.dev!=='local',GA=GALA&&GALA.k===gk&&GALA.dev===S.dev?GALA:null;   // albums of the other kind (Pictures <-> Movies) are not reused
     if(GA&&GA.a.length){const vis=GA.a.filter(a=>rem||!galHidden(a.path)),hid=vis.filter(galJunk);   // albums hidden by the user are never drawn and never counted
@@ -3923,6 +3985,15 @@ function openInterfaceSettings(){
     const mk=(title,sub,v0,max=160)=>{const r=E('div','set'),t=E('div','t'),v=E('small','',v0+'%'),s=E('input');s.type='range';s.className='lmr';s.min=80;s.max=max;s.step=5;s.value=v0;s.setAttribute('aria-label',title);s.style.cssText='width:100%;margin:var(--sp-1) 0 2px';const lmv=()=>{s.style.setProperty('--lmv',((s.value-80)/(max-80)*100)+'%');s.setAttribute('aria-valuetext',s.value+' percent')};lmv();s.addEventListener('input',lmv);
       s.oninput=()=>{v.textContent=s.value+'%'};t.append(E('b','',title),E('small','',sub),s,v);r.append(t);card.append(r);return s};
     const si=mk('Interface size','Everything: icons, rows, buttons, spacing, text',ui0),st=mk('Text size','Up to 200%; larger Android system text is respected',tx0,200);
+    const pvBox=E('div','lm-scale-preview'),caption=E('small','','Live size preview'),sample=E('div','lm-scale-sample'),glyph=ic('folders'),labels=E('div'),name=E('b','','Download'),details=E('small','','40 items · 172.9 GB used'),note=E('small');
+    labels.append(name,details);sample.append(glyph,labels);pvBox.append(caption,sample,note);card.append(pvBox);
+    const preview=()=>{const i=+si.value,t=+st.value,system=LSAndroid.uiSystemText?+LSAndroid.uiSystemText():100,effective=Math.max(t,system>100?system:80);
+      const ir=i/Math.max(80,ui0),tr=effective/Math.max(80,lmTextPercent()),w=Math.round(innerWidth/ir);
+      sample.style.padding=(8*ir)+'px';sample.style.minHeight=(56*ir)+'px';sample.style.gap=(8*ir)+'px';
+      glyph.style.width=glyph.style.height=(32*ir)+'px';name.style.fontSize=(16*ir*tr)+'px';details.style.fontSize=(12*ir*tr)+'px';
+      note.textContent='Effective text '+Math.round(i*effective/100)+'% · '+w+' px layout'+(effective>t?' · Android text preference applied':'')+(lmScaleProfile(w,effective).compact?' · Compact toolbar':'');
+    };si.addEventListener('input',preview);st.addEventListener('input',preview);preview();
+
     let fsel=null;
     if(LSAndroid.fontGet&&LSAndroid.fontList){const fr=E('div','set'),ft=E('div','t');fsel=E('select');fsel.style.cssText='width:100%;margin:var(--sp-1) 0 2px;padding:var(--sp-2);border-radius:var(--r-m);font-size:var(--fs-14)';
       const f0=LSAndroid.fontGet();LSAndroid.fontList().split('\n').forEach(l=>{const q=l.split('|');if(q.length<2)return;const o=E('option','',q[1]);o.value=q[0];if(q[0]===f0)o.selected=true;fsel.append(o)});
@@ -3930,7 +4001,7 @@ function openInterfaceSettings(){
       const sty=document.createElement('style');sty.id='fpv';document.head.append(sty);
       fsel.onchange=()=>{const v=fsel.value;sty.textContent=(v==='figtree')?'':(v==='system')?'#fprev{font-family:system-ui,sans-serif!important}':"@font-face{font-family:'LS Prev';font-weight:100 900;src:url(/appfont/"+v+".ttf)}#fprev{font-family:'LS Prev',sans-serif!important}"};pv.id='fprev';
       ft.append(E('b','','Font'),E('small','','Applies to the whole app (about 45 fonts)'),fsel,pv);fr.append(ft);card.append(fr)}
-    const br=E('div','set');br.style.cssText='display:flex;gap:var(--sp-2);justify-content:flex-end';
+    const br=E('div','set lm-scale-actions');br.style.cssText='display:flex;gap:var(--sp-2);justify-content:flex-end';
     const rs=E('button','tbtn','Reset'),ap=E('button','tbtn fill','Apply');
     rs.onclick=()=>{si.value=st.value=100;si.oninput();st.oninput();if(LSAndroid.uiSet2)LSAndroid.uiSet2(100,100,'figtree');else LSAndroid.uiSet(100,100)};ap.onclick=()=>{if(LSAndroid.uiSet2&&fsel)LSAndroid.uiSet2(+si.value,+st.value,fsel.value);else LSAndroid.uiSet(+si.value,+st.value)};br.append(rs,ap);card.append(br)}
   const d=E('button','tbtn fill','Back');d.style.alignSelf='flex-end';d.onclick=()=>{close();openSettings()};card.append(d);o.append(card)}
@@ -6838,7 +6909,7 @@ function drawerClose(){DRW.edit=false;if(document.documentElement.classList.cont
 window.lmPermSync=()=>{const h=document.documentElement,on=(window.innerWidth||0)>=900&&!(typeof KID!=='undefined'&&KID)&&!document.body.classList.contains('dual');
   /* not inside a split-screen pane (KID), and not while this page shows the two panes (each pane has its own drawer) */
   if(on===h.classList.contains('dperm'))return;
-  h.classList.toggle('dperm',on);if(on)drawerOpen();else{document.body.classList.remove('dopen');DRW.edit=false}
+  h.classList.toggle('dperm',on);lmScaleSync();if(on)drawerOpen();else{document.body.classList.remove('dopen');DRW.edit=false}
   if(window.nlLay&&window.NL)try{nlLay(true)}catch(e){}};
 // native swipe (MainActivity.dispatchTouchEvent): swipe (anywhere below the header, not from the left screen edge) toggles file manager <-> Main menu; ignored when something else is on top
 const lsEdgeOk=()=>{const b=document.body.classList;if((b.contains('dopen')&&!document.documentElement.classList.contains('dperm'))||b.contains('selm')||b.contains('dual')||b.contains('srch'))return false;
@@ -7515,6 +7586,19 @@ $('#dscrim').onclick=drawerClose;
 $('#vlock').onclick=()=>{try{LSAndroid.vaultLockNow()}catch(e){}if(S.dev==='vault')vaultLeave('Vault locked')};   // lock now, straight back to the Main menu
 $('#cog').onclick=()=>{if(S.dev==='vault'&&window.LSAndroid&&LSAndroid.openVault){try{LSAndroid.openVault();return}catch(e){}}openSettings()};   // inside the vault the gear opens Vault settings
 $('#sortb').onclick=openSort;$('#tune').onclick=openView;
+$('#topmore').onclick=()=>{
+  const o=$('#sheet');o.textContent='';o.style.display='flex';
+  const close=()=>{o.style.display='none';o.onclick=null};o.onclick=e=>{if(e.target===o)close()};
+  const card=E('div','card');card.append(E('h3','','Toolbar actions'));
+  const actions=[['tune','View options','tune'],['scan','Refresh','refresh'],['cog','Settings','settings']];
+  if(KID)actions.push(['dualb','Exit split screen','vsplit']);
+  for(const [id,label,glyph] of actions){
+    const b=E('button','dmb'),i=E('span','dmi'),g=ic(glyph);
+    g.style.cssText='width:24px;height:24px;min-height:0;padding:0';i.append(g);b.append(i,E('span','',label));
+    b.onclick=()=>{close();$('#'+id).click()};card.append(b);
+  }
+  const done=E('button','tbtn','Close');done.onclick=close;card.append(done);o.append(card);
+};
 const sOpen=v=>{if(v){document.body.classList.add('srch');if(NLSR){nlSrPush();NL.nlSrFocus()}else setTimeout(()=>$('#sq').focus(),50)}else{clearQ();render()}};
 $('#srch').onclick=()=>{if(document.body.classList.contains('galm')){isView('','','n');setTimeout(()=>{const i=document.querySelector('#gal .isb input');if(i)i.focus()},150);return}   // Gallery / Videos: one search for names, picture content (AI) and text in pictures (OCR)
   if(!document.body.classList.contains('srch')&&S.dev==='local'&&!inArc()&&!/^\/@/.test(S.path||'/')&&typeof LSAndroid!=='undefined'&&LSAndroid.openUsearchIn){   // this phone: Universal Search of THIS folder (storage root = whole storage); remote devices / archives / the index switched off keep the in-folder filter below
