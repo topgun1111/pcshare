@@ -38,8 +38,8 @@ object LumenFrameProbe {
 
     fun status(): String? = status
 
-    private fun showCue(activity: Activity, message: String) {
-        Lm.snack(activity, message, Toast.LENGTH_SHORT, null, null, null)
+    private fun showCue(activity: Activity, message: String, kind: String? = null) {
+        Lm.snack(activity, message, Toast.LENGTH_SHORT, kind, null, null)
     }
 
     fun resumed(a: Activity) {
@@ -137,6 +137,6 @@ object LumenFrameProbe {
             append("Window render times, not physical display drops or GPU utilization. Idle frames are not generated. Glass policy is not a guarantee of live blur.")
         }
         s.activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(REPORT, report).apply()
-        if (!interrupted) showCue(s.activity, "Test finished · report saved in Error Logs")
+        if (!interrupted) showCue(s.activity, "Test finished · report saved in Error Logs", kind = "ok")
     }
 }
