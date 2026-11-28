@@ -1189,6 +1189,11 @@ html.lm-native-modal:not([data-glass=f3]) #dlg .dcard{
 #dock #bar .ib .ii,#gal .gb .ib .ii{width:min(56px,100%);height:32px;border-radius:var(--r-full)}
 #dock #bar .ib .ii svg,#gal .gb .ib .ii svg{width:24px;height:24px;min-height:0;padding:0}   /* svg.li also matches the list-row class .li (min-height 56): reset */
 #dock #clip{margin:var(--sp-2) var(--sp-2) 0}
+/* File selection opened by a long press uses larger actions within the available viewport. */
+body.selm #dock{max-height:50dvh;overflow-y:auto}
+body.selm #dock #bar .ib{min-height:min(144px,40dvh);font-size:calc(2 * var(--t-labelM-size));line-height:calc(2 * var(--t-labelM-lh))}
+body.selm #dock #bar .ib .ii{width:min(112px,100%);height:min(64px,18dvh)}
+body.selm #dock #bar .ib .ii svg{width:min(48px,100%);height:min(48px,14dvh)}
 /* Print space and the galleries use the file-browser dock geometry and a G2 fill. */
 #gal .gb{margin:var(--sp-3) var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom));padding:0;gap:0;overflow:hidden;border:0;border-radius:var(--r-xl);background:var(--cont);box-shadow:0 0 0 .5px color-mix(in srgb,var(--edge) 60%,transparent),var(--e3)}
 @supports(background:color-mix(in srgb,red 50%,blue)){
@@ -2566,7 +2571,8 @@ function nlChPush(){if(!NLCH)return;
       o.bar={r:br,pm:document.documentElement.classList.contains('dperm')?1:0,sel:sel?1:0,t:(window.lgBig&&lgBig())?'':$('#ht').textContent,nm:'',du:vis($('#dualb'))?1:0,c:$('#selcount').textContent}}
     const fr=rc($('#fab'));if(fr){const ik=inArc()&&!zipEd()?'extract':'newfolder';need(ik);o.fab={r:fr,l:$('#fab').textContent,k:ik}}
     const dr=rc($('#dock'));
-    if(dr&&!document.documentElement.classList.contains('lm-large-text')){NLACL.forEach(a=>need(a.k));need('close');
+    // The enlarged file-selection dock uses the measured, wrapping WebView controls.
+    if(dr&&!sel&&!document.documentElement.classList.contains('lm-large-text')){NLACL.forEach(a=>need(a.k));need('close');
       let dbg=0,drx=0;try{const dcs=getComputedStyle($('#dock'));dbg=nlRgb(dcs.backgroundColor,1);drx=parseFloat(dcs.borderTopLeftRadius)||0}catch(e){}
       o.dock={r:dr,a:NLACL,bg:dbg,rx:drx,cl:vis($('#clip'))?{t:(($('#clip span')||{}).textContent)||'',p:$('#clip .tbtn')?1:0}:null}}
   }
