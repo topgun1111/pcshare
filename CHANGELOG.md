@@ -7,6 +7,13 @@
 
 
 
+## 2026-11-28 - PC gallery connection recovery
+
+### Fixed
+- Allow saved PCs to open the gallery even if the background reachability check failed; use the actual SMB album request instead.
+- Show retryable errors and retain prior results when refresh fails; prevent stale requests and immediate retry loops.
+- Surface SMB transport failures instead of caching an empty Pictures scan.
+
 ## 2026-11-28 - Adaptive interface and text size
 
 ### Added

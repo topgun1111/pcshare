@@ -3097,9 +3097,43 @@ function risView(D,dn,sdir,sname){
 let GALA=null,GALT=0,GALP=null,GALPK=null,GALE='',GALFR=0,GALX=[];   /* GALX: albums just deleted, left out of every album read until the delete job has ended */   /* GALFR: next PC album read ignores the server's 90 s cache */
 const isPc=d=>String(d||'').startsWith('smb:');   // a PC (SMB share): its Pictures folder is shown as a gallery (photos only, core/PcPictures.kt)
 // GALA.k = 'vid' | 'img': which kind of albums it holds
-function galFetch(){const gk=galVid()?'vid':'img',dev=S.dev,key=gk+'|'+dev;if(GALP&&GALPK===key)return;GALPK=key;GALE='';   // cache is per device AND kind
-  const url=dev==='local'?'/api/albums'+(gk==='vid'?'?kind=vid':''):'/api/ralbums?dev='+enc(dev)+(gk==='vid'?'&kind=vid':'')+(isPc(dev)&&GALFR?'&fresh=1':'');GALFR=0;   // other phone: its own albums, asked through this phone
-  GALP=api('GET',url,null,dev==='local'?undefined:isPc(dev)?120000:15000).then(r=>{const a=((r&&r.albums)||[]).filter(x=>dev!=='local'||GALX.indexOf(x.path)<0).map(x=>{x.v=gk==='vid';return x}),sig=key+'|'+a.map(x=>x.path+'|'+x.n+'|'+x.cover).join(';'),ch=!GALA||GALA.sig!==sig;if(GALPK===key){GALA={a:a,sig:sig,k:gk,dev:dev};GALT=Date.now()}return ch&&GALPK===key}).catch(e=>{if(GALPK===key)GALE=String(e&&e.message||e);try{toast('Albums: '+(e&&e.message||e),4000)}catch(_){}return GALPK===key&&dev!=='local'}).then(ch=>{if(GALPK===key)GALP=null;if(ch&&galRoot()&&!inArc())render()})}
+function galKey(){return (galVid()?'vid':'img')+'|'+S.dev}
+function galFetch(){
+  const gk=galVid()?'vid':'img',dev=S.dev,key=galKey();
+  if(GALP&&GALPK===key)return GALP;
+  GALPK=key;GALE='';
+  const url=dev==='local'?'/api/albums'+(gk==='vid'?'?kind=vid':''):'/api/ralbums?dev='+enc(dev)+(gk==='vid'?'&kind=vid':'')+(isPc(dev)&&GALFR?'&fresh=1':'');
+  GALFR=0;
+  // A request identity (not just the device key) prevents an older refresh from winning.
+  const task=api('GET',url,null,dev==='local'?undefined:isPc(dev)?120000:15000).then(r=>{
+    if(GALP!==task)return false;
+    if(!r||!Array.isArray(r.albums))throw new Error('Invalid album response');
+    const a=r.albums.filter(x=>dev!=='local'||GALX.indexOf(x.path)<0).map(x=>Object.assign({},x,{v:gk==='vid'}));
+    const sig=key+'|'+a.map(x=>x.path+'|'+x.n+'|'+x.cover).join(';');
+    const ch=!GALA||GALA.sig!==sig||GALA.cut!==!!r.cut;
+    GALA={a,sig,k:gk,dev,cut:!!r.cut};GALT=Date.now();
+    return ch;
+  }).catch(e=>{
+    if(GALP!==task)return false;
+    GALE=String(e&&e.message||e);
+    if(galRoot()&&galKey()===key)try{toast('Albums: '+GALE,4000)}catch(_){}
+    return dev!=='local';
+  }).then(ch=>{
+    if(GALP!==task)return;
+    GALP=null;
+    if(ch&&galRoot()&&!inArc()&&galKey()===key)render();
+  });
+  GALP=task;return task;
+}
+function galShouldFetch(key,hasAlbums,now){
+  if(GALPK===key&&(GALP||GALE))return false; // failure stays visible until explicit retry or reopening
+  return !hasAlbums||now-GALT>15000;
+}
+function galOpenPc(peer,close){
+  // The 2.5-second background TCP probe is advisory, not an authentication or reachability gate.
+  GALP=null;GALPK=null;GALE='';GALT=0;GALFR=1;
+  close();openLoc(peer.id,'/@gallery');
+}
 /* pull to refresh / refresh button at the Gallery or Videos album home: drop the 15 s album cache and re-read the albums now */
 function galForce(){GALT=0;GALFR=1;if(galRoot()){GALP=null;GALPK=null;galFetch()}}
 function mkAlbumX(a,P0,V){
@@ -3156,8 +3190,8 @@ function galPhones(){
   const pcs=peersSorted().filter(p=>p.kind==='SMB'&&p.id!==S.dev);
   if(pcs.length){card.append(E('div','dnote','PC \u00b7 Pictures folder and its sub-folders'));
     pcs.forEach(p=>{const b=E('button','li'),ld=E('div','lead'),lt=E('div','lt'),off=p.ok===false;ld.append(ic('pc'));
-      lt.append(E('span','dn',p.name),E('small','',(p.ip||'')+(off?' \u00b7 not answering':'')));b.append(ld,lt);
-      b.onclick=()=>{if(off){toast('\u26a0 That PC is not answering right now',3000);return}fin();openLoc(p.id,'/@gallery')};card.append(b)})}
+      lt.append(E('span','dn',p.name),E('small','',[p.ip,connTxt(p),off?'Last check failed — tap to connect':''].filter(Boolean).join(' \u00b7 ')));b.append(ld,lt);
+      b.onclick=()=>galOpenPc(p,fin);card.append(b)})}
   if(!ph.length&&!pcs.length&&S.dev==='local')card.append(E('div','dnote','No other phone with LANShare found yet. Both phones need the same Wi-Fi and the newest LANShare build. To see a PC\'s pictures, add it first under SMB.'));
   const c=E('button','tbtn','Cancel');c.style.alignSelf='flex-end';c.onclick=fin;card.append(c);o.append(card)}
 /* PC gallery: set the PC's Pictures folder by hand (virtual path on the share, e.g. /C$/Users/Ali/Pictures); empty = find it again by itself */
@@ -3258,10 +3292,11 @@ function render(){
     else if(!rem)AL.forEach(i=>{if(!galHidden(jn(P0,i.name))&&!(hideOn&&galJunkName(i.name)))ab.append(mkAlbum(i,P0))});
     if(ab.children.length){l.insertBefore(ab,l.firstChild);const em=l.querySelector('#empty');if(em)em.remove();
       if(LIST.length){const h=E('div','galh',galVid()?'Videos':'Photos');l.insertBefore(h,ab.nextSibling)}}
-    if(rem&&!ab.children.length){const em=l.querySelector('#empty');if(em)em.remove();const gh=E('div','galh',GALP||(!GA&&!GALE)?'':GALE?'\u26a0 '+GALE:'No albums');if(GALP||(!GA&&!GALE))gh.append(lmSk('grid',6));ab.append(gh)}   // loading albums: skeleton tiles instead of a text note
+    if(rem&&!ab.children.length){const em=l.querySelector('#empty');if(em)em.remove();const key=galKey(),err=GALPK===key?GALE:'',pending=GALPK===key&&!!GALP,gh=E('div','galh',err?'\u26a0 '+err:pending||!GA?'Connecting to gallery…':'No albums');if(err){const retry=E('button','tbtn fill','Retry connection');retry.style.cssText='display:block;margin-top:var(--sp-2)';retry.onclick=()=>{galForce();render()};gh.append(retry)}else if(pending||!GA)gh.append(lmSk('grid',6));ab.append(gh)}   // loading albums: skeleton tiles instead of a text note
     if(rem&&ab.children.length===1&&ab.firstChild.className==='galh')l.insertBefore(ab,l.firstChild);   // only the loading / error note
     l.insertBefore(galPhoneBar(),l.firstChild);
-    if(!GA||Date.now()-GALT>15000)galFetch()}
+    if(GA&&GA.a.length){const total=GA.a.reduce((n,a)=>n+(Number(a.n)||0),0);$('#sum').textContent='';$('#sum').append(E('b','',total+(total===1?' item':' items')+' · '+GA.a.length+(GA.a.length===1?' album':' albums')));if(GALPK===galKey()&&GALE){const note=E('div','galh','Gallery refresh failed — showing previous results');const retry=E('button','tbtn','Retry connection');retry.onclick=()=>{galForce();render()};note.append(retry);l.insertBefore(note,ab)}else if(GA.cut)l.insertBefore(E('div','galh','Partial album list — refresh to try again'),ab)}
+    if(galShouldFetch(galKey(),!!GA,Date.now()))galFetch()}
   renderSR(l);
   if(GV.length){const g=E('div','gal');
     GV.forEach(i=>{
