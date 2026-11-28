@@ -1,6 +1,8 @@
 package com.lanshare.app
 
 import android.app.Activity
+import android.content.Context
+import android.widget.Toast
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -11,36 +13,40 @@ import android.view.WindowManager
 import com.lanshare.app.core.LumenFrameStats
 import java.util.Locale
 
-/** Explicit five-second measurement of MainActivity's window, including the native list.
+/** Explicit ten-second measurement of MainActivity's window, including the native list.
  * All state and callbacks are on the main looper; no listeners or recurring work while idle.
- * Only aggregates are retained, in memory; no filenames, content, or screenshots. */
+ * Only the latest report is saved locally; no filenames, content, or screenshots. */
 object LumenFrameProbe {
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var armedUntil = 0L
     private var pending: Runnable? = null
     private var active: Session? = null
-    private var last = "No frame test recorded."
-    private const val SAMPLE_MS = 5000L
+    private var status: String? = null
+    private const val PREFS = "rendering-performance"
+    private const val REPORT = "last-report"
+    private const val SAMPLE_MS = 10000L
     private const val START_DELAY_MS = 2000L
 
     fun arm() {
         if (active != null || pending != null) return
         armedUntil = SystemClock.elapsedRealtime() + 15000L
-        last = "Armed. Return to the file browser within 15 seconds."
+        status = null
     }
 
-    fun report(): String = when {
-        active != null -> "Recording window frames…"
-        pending != null -> "Frame test starts shortly."
-        armedUntil != 0L && SystemClock.elapsedRealtime() > armedUntil -> "Test expired before the file browser resumed. Start again."
-        else -> last
+    fun report(context: Context): String? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(REPORT, null)
+
+    fun status(): String? = status
+
+    private fun showCue(activity: Activity, message: String) {
+        Lm.snack(activity, message, Toast.LENGTH_SHORT, null, null, null)
     }
 
     fun resumed(a: Activity) {
         if (a !is MainActivity || armedUntil == 0L) return
         val valid = SystemClock.elapsedRealtime() <= armedUntil
         armedUntil = 0L
-        if (!valid) { last = "Test expired. Start again."; return }
+        if (!valid) { status = "Test expired before the browser resumed."; return }
         val task = Runnable {
             pending = null
             if (!a.isFinishing && !a.isDestroyed) start(a)
@@ -51,7 +57,7 @@ object LumenFrameProbe {
 
     fun paused(a: Activity) {
         if (a !is MainActivity) return
-        pending?.let { handler.removeCallbacks(it); pending = null; last = "Test interrupted before recording." }
+        pending?.let { handler.removeCallbacks(it); pending = null; status = "Test interrupted before recording." }
         active?.takeIf { it.activity === a }?.let { finish(it, true) }
     }
 
@@ -70,7 +76,8 @@ object LumenFrameProbe {
 
     private fun start(a: Activity) {
         if (secure(a) || !a.window.decorView.isHardwareAccelerated) {
-            last = "Frame test unavailable for secure or non-hardware-accelerated windows."
+            status = "Frame test unavailable for secure or non-hardware-accelerated windows."
+            showCue(a, "Frame test unavailable on this screen")
             return
         }
         val s = Session(a, refresh(a), LumenGlass.step(a), LumenPrefs.saver(a),
@@ -96,10 +103,12 @@ object LumenFrameProbe {
         try {
             a.window.addOnFrameMetricsAvailableListener(s.listener, handler)
             handler.postDelayed(s.end, SAMPLE_MS)
+            showCue(a, "Scroll now · recording for 10 seconds")
         } catch (_: Exception) {
             active = null
             try { a.window.removeOnFrameMetricsAvailableListener(s.listener) } catch (_: Exception) { }
-            last = "Android window frame metrics are unavailable."
+            status = "Android window frame metrics are unavailable."
+            showCue(a, "Frame metrics unavailable")
         }
     }
 
@@ -111,9 +120,10 @@ object LumenFrameProbe {
         val v = s.stats.snapshot()
         fun ms(n: Long) = String.format(Locale.US, "%.2f", n / 1_000_000.0)
         val pct = if (v.frames == 0) "n/a" else String.format(Locale.US, "%.1f%%", v.latePercent)
-        last = buildString {
+        val report = buildString {
             append(if (interrupted) "Interrupted sample" else "Completed sample")
             append(" · " + (SystemClock.elapsedRealtime() - s.started) + " ms\n")
+            append("Recorded: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date()) + "\n")
             append("Display at start: " + s.hz + " Hz; window glass policy: F" + s.glass + "\n")
             append("Battery saver: " + s.saver + "; reduced motion: " + s.reduced + "\n")
             append("Measured frames: " + v.frames + "\n")
@@ -126,5 +136,7 @@ object LumenFrameProbe {
                 append("Limited sample; repeat while continuously scrolling.\n")
             append("Window render times, not physical display drops or GPU utilization. Idle frames are not generated. Glass policy is not a guarantee of live blur.")
         }
+        s.activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(REPORT, report).apply()
+        if (!interrupted) showCue(s.activity, "Test finished · report saved in Error Logs")
     }
 }

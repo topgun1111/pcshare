@@ -7,6 +7,10 @@
 
 
 
+## 2026-11-28 - Rendering performance test
+
+- Add a scrollable test panel, a ten-second run with start and finish cues, and keep the latest report across restarts.
+
 ## 2026-11-28 - Floating New button
 
 - Let file rows scroll behind the floating New button. Leave room to scroll the last row above it using the button's actual bounds.
