@@ -923,7 +923,7 @@ body.galm #fab,body.galm #peers,body.galm #free,body.galm #pathrow,body.galm #nm
 #toast{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:min(360px,calc(100% - 32px));box-sizing:border-box;background:var(--cont);color:var(--fg);border:1px solid var(--bd);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3);font-size:var(--t-bodyM-size);line-height:var(--t-bodyM-lh)}
 #tc,#toast .ta{color:var(--ac)}#tp{background:var(--bd)}#tp i{background:var(--ac)}
 #toast .ta{float:right;max-width:48%;min-height:48px;margin:-4px -6px 0 var(--sp-3);padding:var(--sp-1) var(--sp-3);border-radius:var(--r-m);background:transparent;font:inherit;font-weight:600;white-space:normal;overflow-wrap:anywhere}
-#toast{bottom:calc(var(--dockh,0px) + 12px + env(safe-area-inset-bottom));overflow-wrap:anywhere} #toast .tk{flex:none} #toast.ok .tk{color:var(--success)} #toast.warn .tk{color:var(--warning)} #toast.err .tk{color:var(--error)}
+#toast{bottom:calc(max(var(--dockh,0px) + env(safe-area-inset-bottom,0px),var(--snack-clearance,0px)) + var(--sp-3));overflow-wrap:anywhere} #toast .tk{flex:none} #toast.ok .tk{color:var(--success)} #toast.warn .tk{color:var(--warning)} #toast.err .tk{color:var(--error)}
 #toast .tk{display:inline-block;width:20px;height:20px;min-height:0;padding:0;fill:currentColor;vertical-align:-5px;margin-right:var(--sp-2)} /* outline SVG also carries .li; reset list-row geometry */
 #toast.ok .tk{color:var(--ok)}#toast.warn .tk{color:var(--warn)}#toast.err .tk{color:var(--err)}
 @media(prefers-reduced-motion:reduce){#dlg .dcard,#sheet .card{animation:none!important}}
@@ -1478,7 +1478,7 @@ html.dperm body.dopen{overflow:visible}
 html.dperm .bar.mainb{padding-left:var(--sp-4)}
 html.dperm #ptr,html.dperm #home{left:var(--dw)}
 html.dperm:root:root #dock{left:calc(var(--dw) + 12px)}   /* beats `:root:root:root #dock` (floating dock, UI11) */
-html.dperm #toast{left:calc(50% + var(--dw) / 2)}   /* the snackbar is centred (UI), now in the content area */
+html.dperm #toast{left:calc(50% + var(--dw) / 2);max-width:min(360px,calc(100% - var(--dw) - 32px))}   /* the snackbar is centred (UI), now in the content area */
 html.dperm #home .hb button:first-child{display:none}
 html.dperm #sheet{padding-left:var(--dw)}
 html.dperm #dlg{padding-left:calc(var(--dw) + var(--sp-6))}
@@ -2000,9 +2000,15 @@ function lmToastX(t,o,ms){o=o||{};t.className=o.kind||'';t.querySelectorAll('.tk
   const g={ok:'check',warn:'warn',err:'close'}[o.kind];if(g){const k=ic(g,'tk');t.insertBefore(k,t.firstChild);if(o.kind==='ok')lmPulse(k);else if(o.kind==='err')lmShake(k)}
   if(o.action){const a=E('button','ta',o.action.label);a.onclick=e=>{e.stopPropagation();if(!a.isConnected||t.style.display==='none')return;clearTimeout(tt);t.style.display='none';o.action.fn()};t.append(a);if(ms===2800||ms===3000)ms=o.kind==='err'?8000:5000;if(/undo|restore|geri al/i.test(o.action.label)){const u=E('i','tu');u.style.animationDuration=ms+'ms';t.append(u)}}
   else if(o.kind==='err'&&(ms===2800||ms===3000))ms=8000;return ms}
+function lmToastClearance(){
+  const toast=$('#toast'),fab=$('#fab');
+  const rect=fab.getBoundingClientRect();
+  const clearance=rect.width>0&&rect.height>0&&getComputedStyle(fab).visibility!=='hidden'?Math.max(0,innerHeight-rect.top):0;
+  toast.style.setProperty('--snack-clearance',clearance+'px');
+}
 function toast(msg,ms=3000,pct,o){msg=String(msg??'');if(!msg)return;const explicit=o&&o.kind;const kind=explicit||(pct==null?lmSnackKind(msg):'');o=Object.assign({},o||{},{kind});if(kind==='err'||msg.startsWith('⚠'))appError('toast','ui.html',0);const t=$('#toast'),b=$('#tp');const _pv=t.style.display==='block'?$('#tx').textContent:'',_mg=pct==null&&b.style.display==='none'&&!o.action&&!t.querySelector('.ta')&&t.className===(kind||'')&&(_pv===msg||lmMerge(_pv,msg));if(pct==null&&!_mg)try{toastHp(msg,kind)}catch(_){}$('#tx').textContent=msg;if(_mg&&_pv!==msg)lmPulse($('#tx'));ms=lmToastX(t,o,ms);if(pct==null&&!o.action&&kind!=='err'&&kind!=='warn'&&(ms===2800||ms===3000))ms=1800;
   b.style.display=pct==null?'none':'block';$('#tc').style.display=pct==null?'none':'inline-block';if(pct!=null)b.firstChild.style.width=pct+'%';
-  t.style.display='block';clearTimeout(tt);if(ms)tt=setTimeout(()=>t.style.display='none',ms)}
+  lmToastClearance();t.style.display='block';clearTimeout(tt);if(ms)tt=setTimeout(()=>t.style.display='none',ms)}
 function banner(m){const b=$('#banner');b.textContent=m||'';b.style.display=m?'block':'none'}
 function fmt(n){const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return(i?n.toFixed(1):n)+' '+u[i]}
 function devName(id){if(id==='local')return 'this device';if(id==='vault')return 'Vault';const p=S.peers.find(x=>x.id===id);return p?p.name:'device'}
@@ -6808,7 +6814,8 @@ if(window.LSAndroid&&LSAndroid.pcTransferSnapshots)setInterval(()=>{
 
 window.addEventListener('scroll',()=>$('#top').classList.toggle('el',(window.scrollY||0)>4),{passive:true});
 (()=>{const dk=$('#dock');const upd=()=>document.documentElement.style.setProperty('--dockh',(dk.style.display==='none'?0:dk.offsetHeight+12)+'px');
-  if(window.ResizeObserver)new ResizeObserver(upd).observe(dk);window.addEventListener('resize',upd);window.addEventListener('orientationchange',()=>setTimeout(upd,300))})();
+  if(window.ResizeObserver){new ResizeObserver(upd).observe(dk);new ResizeObserver(lmToastClearance).observe($('#fab'))}
+  window.addEventListener('resize',()=>{upd();lmToastClearance()});window.addEventListener('orientationchange',()=>setTimeout(()=>{upd();lmToastClearance()},300))})();
 // Android back: close the top-most overlay / search / selection; returns true when it handled the press
 function lsBack(){
   {const dm=document.querySelector('.dsc.lm-split-menu')||document.querySelector('.dsc');if(dm){if(dm._close)dm._close();else dm.remove();return true}}   // the dock "More" popup closes first on Back (it used to stay open over the next screen)

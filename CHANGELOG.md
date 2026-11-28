@@ -7,6 +7,10 @@
 
 
 
+## 2026-11-28 - File action feedback placement
+
+- Keep deletion feedback and its Undo action above the floating New button.
+
 ## 2026-11-28 - Restore file selection on resume
 
 - Refresh selected rows and the action bar when the app returns from the background, without requiring a tap.
