@@ -19,6 +19,9 @@ object ErrorLog {
     private val dropped = AtomicInteger()
     private val recent = LinkedHashMap<String, Long>()
     private val guard = Any()
+    private val webGuard = Any()
+    private var webWindowStart = 0L
+    private var webEvents = 0
     private val crashGuard = ThreadLocal<Boolean>()
     private const val DEDUP_MS = 15_000L
 
@@ -83,15 +86,18 @@ object ErrorLog {
 
     private fun enqueue(level: String, component: String, detail: String) {
         if (store == null) return
-        val key = "$level|$component|${detail.hashCode()}"
+        val key = "$level|$component|$detail"
         val now = android.os.SystemClock.elapsedRealtime()
         synchronized(guard) {
             val at = recent[key]
             if (at != null && now - at < DEDUP_MS) return
+            if (!queue.offer(line(level, component, detail))) {
+                dropped.incrementAndGet()
+                return
+            }
             recent[key] = now
             while (recent.size > 256) recent.remove(recent.keys.first())
         }
-        if (!queue.offer(line(level, component, detail))) dropped.incrementAndGet()
     }
 
     fun exception(component: String, error: Throwable, privateDetails: Boolean = false) {
@@ -111,14 +117,32 @@ object ErrorLog {
     }
 
     /** UI bridge never accepts raw JS messages, URLs, or arbitrary stack strings. */
-    fun web(kind: String, location: String, line: Int) {
+    fun web(kind: String, location: String, line: Int, type: String = "", column: Int = 0) {
         try {
             val safeKind = when (kind) {
-                "script", "promise", "network", "http", "toast" -> kind
+                "script", "promise", "network", "http", "toast", "startup" -> kind
                 else -> "unknown"
             }
             val safeLoc = when (location) { "ui.html", "api" -> location; else -> "app" }
-            record("WebView", "$safeKind at $safeLoc:$line")
+            val safeType = when (type) {
+                "TypeError", "ReferenceError", "SyntaxError", "RangeError", "AbortError", "SecurityError", "Error" -> " ($type)"
+                else -> ""
+            }
+            val position = line.coerceIn(0, 100_000)
+            val safeColumn = column.coerceIn(0, 10_000)
+            val locationDetail = if (safeKind == "http") "status ${position.coerceIn(0, 599)}"
+                else "$safeLoc:$position" + if (safeColumn > 0) ":$safeColumn" else ""
+            val level = if (safeKind == "toast" || (safeKind == "http" && position in 400..499)) "WARN" else "ERROR"
+            synchronized(webGuard) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - webWindowStart >= 60_000L) {
+                    webWindowStart = now
+                    webEvents = 0
+                }
+                if (webEvents >= 30) return
+                webEvents++
+            }
+            record("WebView", "$safeKind at $locationDetail$safeType", level)
         } catch (_: Throwable) {}
     }
 

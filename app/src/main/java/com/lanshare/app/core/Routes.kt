@@ -49,17 +49,40 @@ object Routes {
                 }
                 else -> ex.reply(404, "not found".toByteArray(), "text/plain")
             }
-        } catch (e: NotFound) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 404 ${e.javaClass.simpleName}"); ex.fail(404, errText(e))
-        } catch (e: Denied) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 403 ${e.javaClass.simpleName}"); ex.fail(403, errText(e))
-        } catch (e: Full) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 507 ${e.javaClass.simpleName}"); ex.fail(507, errText(e))
-        } catch (e: Exists) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 409 ${e.javaClass.simpleName}"); ex.fail(409, errText(e))
-        } catch (e: Cancelled) { ex.fail(499, "cancelled")   // the user pressed Cancel while an archive was being opened
-        } catch (e: BadReq) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 400 ${e.javaClass.simpleName}"); ex.fail(400, errText(e))
-        } catch (e: JSONException) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 400 ${e.javaClass.simpleName}"); ex.fail(400, errText(e))
-        } catch (e: FileNotFoundException) { ex.fail(if ((e.message ?: "").contains("denied", true)) 403 else 404, errText(e))
-        } catch (e: Exception) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 500 ${e.javaClass.simpleName}"); ex.fail(500, errText(e))
-        } catch (e: Throwable) { ErrorLog.record("HTTP", "${ex.method} ${ex.path.substringBefore('?')} -> 500 ${e.javaClass.simpleName}"); ex.fail(500, "internal error: " + errText(e))   // OutOfMemoryError, LinkageError (a library missing on this Android version) ...
+        } catch (e: NotFound) { failRequest(ex, 404, e)
+        } catch (e: Denied) { failRequest(ex, 403, e)
+        } catch (e: Full) { failRequest(ex, 507, e)
+        } catch (e: Exists) { failRequest(ex, 409, e)
+        } catch (e: Cancelled) { ex.fail(499, "cancelled")
+        } catch (e: BadReq) { failRequest(ex, 400, e)
+        } catch (e: JSONException) { failRequest(ex, 400, e)
+        } catch (e: FileNotFoundException) { failRequest(ex, if ((e.message ?: "").contains("denied", true)) 403 else 404, e)
+        } catch (e: java.net.SocketException) {
+            if (ex.sent && ex.method == "GET" && (ex.path == "/ping" || ex.path == "/p/ping")) {
+                ex.keepAlive = false
+                ErrorLog.record("HTTP", "Health probe reply interrupted", "INFO")
+            } else failRequest(ex, 500, e)
+        } catch (e: Exception) { failRequest(ex, 500, e)
+        } catch (e: Throwable) { failRequest(ex, 500, e, "internal error: ")
         } finally { RootShell.untrusted.remove() }
+    }
+
+    private fun failRequest(ex: Exchange, code: Int, error: Throwable, prefix: String = "") {
+        val route = when (ex.path) {
+            "/ping", "/p/ping", "/api/info", "/api/ls", "/p/pcshare-v2", "/p/pcshare-transfer" -> ex.path
+            else -> when {
+                ex.path.startsWith("/api/") -> "app API"
+                ex.path.startsWith("/p/") -> "peer API"
+                else -> "other route"
+            }
+        }
+        val kind = if (error is Denied && error.message == STORAGE_MSG) "storage permission required"
+            else error.javaClass.simpleName
+        val outcome = if (ex.sent) "response interrupted" else "HTTP $code"
+        if (code >= 500) ErrorLog.exception("HTTP $route: $outcome", error, privateDetails = true)
+        else ErrorLog.record("HTTP", "$route: $outcome ($kind)", "WARN")
+        val message = error.message.orEmpty().ifEmpty { error.javaClass.simpleName }
+        ex.fail(code, prefix + message)
     }
 
     private fun ok(ex: Exchange) = ex.json(JSONObject().put("ok", true))

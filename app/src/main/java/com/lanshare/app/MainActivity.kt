@@ -130,6 +130,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun reportUiError(kind: String, location: String, line: Int) {
             com.lanshare.app.core.ErrorLog.web(kind, location, line)
         }
+        @JavascriptInterface fun reportUiErrorDetails(kind: String, location: String, line: Int, type: String, column: Int) {
+            com.lanshare.app.core.ErrorLog.web(kind, location, line, type, column)
+        }
         /** Page keys the settings backup needs from localStorage (JSON array of names). */
         @JavascriptInterface fun settingsWebKeys(): String = org.json.JSONArray(com.lanshare.app.core.settings.SettingsSchema.WEB_KEYS).toString()
         /** Settings > Google Drive > Back up settings: [webJson] = {key: value|null} read from localStorage. The page hears the result through lsSettingsCloudDone(ok, message). */

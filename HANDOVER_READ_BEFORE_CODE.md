@@ -53,6 +53,8 @@ One handover for the whole project (Android app + PC helper tools). It replaces 
 
 > **Current preview checkpoint** [preview-v2.539-906-1](https://github.com/topgun1111/pcshare/releases/tag/preview-v2.539-906-1), app commit `a2e309c`, [CI 46145205848](https://github.com/topgun1111/pcshare/actions/runs/46145205848). R13–R16 passed CI. Both APK editions ship with SHA-verified patches from the first preview and recent stable builds. See [chapter 5.10](docs/handover/ch05-platform-core.md#510-update-check-updatecheckkt) for R17 update test steps.
 
+**Preview diagnostics checkpoint.** Pull-to-refresh now treats unopened PC Share and print queue overlays as closed. Error Logs reports allowlisted JavaScript error types and columns, distinguishes interrupted ping replies from server failures, and classifies unreachable printer discovery as a warning. Android storage permission is still granted through system settings. Verify on a device by opening a fresh file browser, pulling to refresh before opening either overlay, and exporting a new log after exercising discovery, printer status and the file browser. The isolated JavaScript checks covered missing/open overlays and sanitized bridge fields.
+
 ## 1. Project at a glance
 
 **What it is.** LANShare is an Android file manager that browses and moves files between this phone, other LANShare phones, SMB / FTP / SFTP servers and a Windows PC on the same network, and also prints, shares text, searches pictures with AI and analyses storage. Pure Kotlin; no Python any more.

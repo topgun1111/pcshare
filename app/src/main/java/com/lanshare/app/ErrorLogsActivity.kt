@@ -130,8 +130,8 @@ class ErrorLogsActivity : Activity() {
                 (contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open destination")).use { ErrorLog.export(it) }
                 "Error logs exported"
             } catch (e: Throwable) {
-                ErrorLog.exception("Error Logs export", e)
-                "Export failed: " + (e.message ?: e.javaClass.simpleName)
+                ErrorLog.exception("Error Logs export", e, privateDetails = true)
+                "Export failed. Try another location."
             }
             runOnUiThread {
                 busy = false
@@ -140,7 +140,7 @@ class ErrorLogsActivity : Activity() {
         }
     }
 
-    private fun toast(s: String) { Lm.snack(this, s, Toast.LENGTH_LONG) }
+    private fun toast(s: String) { Lm.snack(this, s, Toast.LENGTH_LONG, kind = if (s.startsWith("Export failed") || s == "Cannot open the file picker") "warn" else null, actionLabel = null, action = null) }
 
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 

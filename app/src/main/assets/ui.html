@@ -1964,9 +1964,17 @@ const XM={};   // \u0001+path -> {name:key,disp,dir:true,path}
 function rootCk(){try{if(window.LSAndroid&&LSAndroid.rootToken)document.cookie='lsroot='+LSAndroid.rootToken()+'; path=/'}catch(e){}}   // root support: proves that requests come from this screen (the token only exists inside this app, see RootShell)
 rootCk();
 /* App-wide WebView diagnostics. Never forward request URLs, bodies, clipboard or exception message text. */
-function appError(kind,loc,line){try{if(window.LSAndroid&&LSAndroid.reportUiError)LSAndroid.reportUiError(kind,loc||'',Number.isFinite(line)?Math.floor(line):0)}catch(_){}}
-window.addEventListener('error',e=>{if(e instanceof ErrorEvent)appError('script','ui.html',e.lineno||0)});
-window.addEventListener('unhandledrejection',()=>appError('promise','ui.html',0));
+function appError(kind,loc,line,type='',column=0){try{
+  if(!window.LSAndroid)return;
+  if(LSAndroid.reportUiErrorDetails)LSAndroid.reportUiErrorDetails(kind,loc||'',line||0,type,column||0);
+  else if(LSAndroid.reportUiError)LSAndroid.reportUiError(kind,loc||'',line||0);
+}catch(_){}}
+function appErrorType(error){
+  const name=error?.name;
+  return ['TypeError','ReferenceError','SyntaxError','RangeError','AbortError','SecurityError','Error'].includes(name)?name:'unknown';
+}
+window.addEventListener('error',e=>{if(e instanceof ErrorEvent)appError('script','ui.html',e.lineno,appErrorType(e.error),e.colno)});
+window.addEventListener('unhandledrejection',e=>appError('promise','ui.html',0,appErrorType(e.reason)));
 async function api(m,u,b,ms){
   const ac=ms?new AbortController():null,tm=ms?setTimeout(()=>ac.abort(),ms):0;let r,t;
   try{for(let k=0;;k++){
@@ -6745,7 +6753,7 @@ if(window.LSAndroid&&LSAndroid.pcTransferSnapshots)setInterval(()=>{
   const atTop=()=>(window.scrollY||document.documentElement.scrollTop||0)<=0;
   const setH=h=>{box.style.height=h+'px'};
   const reset=()=>{box.style.transition='height .2s';setH(0);box.classList.remove('go');setTimeout(()=>box.style.transition='',220)};
-  const modal=()=>$('#sheet').style.display==='flex'||$('#dlg').style.display==='flex'||$('#pcs').style.display==='flex'||$('#pq').style.display==='flex'||!!$('#rsh');
+  const modal=()=>['#sheet','#dlg','#pcs','#pq'].some(id=>$(id)?.style.display==='flex')||!!$('#rsh');
   window.addEventListener('touchstart',e=>{if(busy||e.touches.length!==1||!atTop()||modal())return;
     if(e.target.closest&&e.target.closest('#dock,#fab,#toast,#pv,#gal,#home,#sheet,#dlg,#pcs,#pq,#rsh,#top,button'))return;   // #home: Main menu scrolls inside .hbd, window is always "at top", so the pull-to-refresh swallowed every downward drag
     try{box.style.top=Math.max(0,Math.round($('#top').getBoundingClientRect().bottom))+'px'}catch(_){}   // bubble grows right below the header
@@ -7932,7 +7940,8 @@ duApply();
   setName(i.name);S.ips=(i.ips||[]).join(', ');
   document.title='LANShare - '+i.name;if(i.storage_ok===false)toast('⚠ Files are hidden by Android - allow "All files access" for LANShare',9000);
   await pollOnce();renderPeers();load();refreshClip();pollPeers();
-  try{if(!window.LSAndroid||!LSAndroid.homeStart||LSAndroid.homeStart())homeShow()}catch(e){homeShow()}})();
+  try{if(!window.LSAndroid||!LSAndroid.homeStart||LSAndroid.homeStart())homeShow()}catch(e){homeShow()}
+})().catch(e=>appError('startup','ui.html',0,appErrorType(e)));
 </script><script>
 /* Lumen Part 12: press ripple (spec 12: from the touch point, reaches the farthest corner in 280 ms, 14 % ink) */
 (()=>{const SEL='.tbtn,.chip,.opt,.vrow,.seg button',rd=matchMedia('(prefers-reduced-motion:reduce)'),EV=['pointerup','pointercancel','pointerleave'];

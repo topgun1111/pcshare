@@ -7,6 +7,12 @@
 
 
 
+## 2026-11-28 - Pull-to-refresh and error logs
+
+- Pull-to-refresh works before the PC Share and print queue overlays have been opened.
+- WebView diagnostics include an allowlisted JavaScript error type and column when available.
+- Interrupted ping replies and unreachable printer probes no longer appear as internal app failures in Error Logs.
+
 ## 2026-11-28 - PC gallery connection recovery
 
 ### Fixed
