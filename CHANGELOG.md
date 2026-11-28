@@ -7,6 +7,10 @@
 
 
 
+## 2026-11-28 - File selection button alignment
+
+- Keep the larger selection buttons and give their labels a single line so icons stay aligned.
+
 ## 2026-11-28 - Rendering performance test
 
 - Add a scrollable test panel, a ten-second run with start and finish cues, and keep the latest report across restarts.

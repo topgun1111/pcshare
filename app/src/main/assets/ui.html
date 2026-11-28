@@ -1191,8 +1191,9 @@ html.lm-native-modal:not([data-glass=f3]) #dlg .dcard{
 #dock #clip{margin:var(--sp-2) var(--sp-2) 0}
 /* File selection opened by a long press uses larger actions within the available viewport. */
 body.selm #dock{max-height:50dvh;overflow-y:auto}
-body.selm #dock #bar .ib{min-height:min(144px,40dvh);font-size:calc(2 * var(--t-labelM-size));line-height:calc(2 * var(--t-labelM-lh))}
-body.selm #dock #bar .ib .ii{width:min(112px,100%);height:min(64px,18dvh)}
+body.selm #dock #bar .ib{min-height:min(144px,40dvh)}
+body.selm #dock #bar .ib small{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+body.selm #dock #bar .ib .ii{width:min(112px,100%);height:min(64px,18dvh);flex-shrink:0}
 body.selm #dock #bar .ib .ii svg{width:min(48px,100%);height:min(48px,14dvh)}
 /* Print space and the galleries use the file-browser dock geometry and a G2 fill. */
 #gal .gb{margin:var(--sp-3) var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom));padding:0;gap:0;overflow:hidden;border:0;border-radius:var(--r-xl);background:var(--cont);box-shadow:0 0 0 .5px color-mix(in srgb,var(--edge) 60%,transparent),var(--e3)}
