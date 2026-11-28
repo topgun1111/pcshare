@@ -7,6 +7,10 @@
 
 
 
+## 2026-11-28 - File selection layout
+
+- Align the bottom of the native file list with the visible selection dock, including when the interface or viewport size changes.
+
 ## 2026-11-28 - Pull-to-refresh and error logs
 
 - Pull-to-refresh works before the PC Share and print queue overlays have been opened.

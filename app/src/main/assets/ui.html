@@ -2464,9 +2464,11 @@ function nlHeadPush(V){
 function nlLay(force){if(!NL||!NLL)return;
   if((window.scrollY||0)>0)window.scrollTo(0,0);   // the hidden HTML list under the native one must never scroll: it shifted #list's rect (native list top) and the head geometry
   const vis=e=>{if(!e)return false;const c=getComputedStyle(e);return c.display!=='none'&&c.visibility!=='hidden'};
-  const r=$('#list').getBoundingClientRect(),dh=parseFloat(getComputedStyle(document.body).getPropertyValue('--dockh'))||0;
+  const r=$('#list').getBoundingClientRect(),dock=$('#dock');
   const vv=window.visualViewport,vh=vv&&vv.height>0?Math.min(window.innerHeight,vv.height+Math.max(0,vv.offsetTop||0)):window.innerHeight;
-  const top=Math.max(0,Math.round(r.top)),H=Math.max(0,vh-dh-top);
+  const dockRect=vis(dock)?dock.getBoundingClientRect():null;
+  const bottom=dockRect&&dockRect.width>0&&dockRect.height>0?Math.min(vh,dockRect.top):vh;
+  const top=Math.max(0,Math.round(r.top)),H=Math.max(0,bottom-top);
   const full=vis($('#pv'))||vis($('#dual'))||vis($('#gal'))||vis($('#home'));                       // full-screen viewers: hide the native list
   const holes=[];let dm=0,ps=0;
   ['#fab','#toast','#dlw','#jb','#jp','#ubn'].forEach(q=>{if(NLCH&&!LMLARGE&&!document.documentElement.classList.contains('lm-compact-toolbar')&&NLCHJ!=='0'&&(q==='#fab'||(q==='#toast'&&vis($('#tp')))||q==='#dlw'))return;const e=$(q);if(!vis(e))return;const b=e.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])});
