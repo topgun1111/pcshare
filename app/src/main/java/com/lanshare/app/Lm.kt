@@ -185,7 +185,7 @@ object Lm {
         if (host == null) return
 
         val hasAction = actionLabel != null && action != null
-        val baseMs = if (kind == "err") 8000L else if (hasAction || len == Toast.LENGTH_LONG) 5000L else 3000L
+        val baseMs = if (kind == "err") 8000L else if (hasAction || len == Toast.LENGTH_LONG) 5000L else if (kind == "warn") 3000L else 1800L
         val ms = if (android.os.Build.VERSION.SDK_INT >= 29) {
             val am = act.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager
             val flags = android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or (if (hasAction) android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)
@@ -217,7 +217,9 @@ object Lm {
         val row = LinearLayout(act)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(act, 16f), dp(act, 12f), dp(act, 16f), dp(act, 12f))
+        val padX = dp(act, if (hasAction) 16f else 12f)
+        val padY = dp(act, if (hasAction) 12f else 8f)
+        row.setPadding(padX, padY, padX, padY)
         pill.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // In-window blur is not a window blur: use a readable raised tint (F2/F3 stay solid).
         val bg = LumenGlass.panel(act, lm.surfaceHi, 24f, false)
@@ -234,7 +236,7 @@ object Lm {
         pill.accessibilityLiveRegion = if (kind == "err") View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE else View.ACCESSIBILITY_LIVE_REGION_POLITE
         pill.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
 
-        var used = dp(act, 32f)
+        var used = 2 * padX
         if (kind == "ok" || kind == "warn" || kind == "err") {
             val col = if (kind == "ok") lm.success else if (kind == "warn") lm.warning else lm.error
             val fg = when (kind) { "ok" -> lm.onSuccess; "warn" -> lm.onWarning; else -> lm.onError }
@@ -254,7 +256,7 @@ object Lm {
         tv.ellipsize = android.text.TextUtils.TruncateAt.END
         tv.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO   // the pill carries the text
         val hostW = if (host.width > 0) host.width else act.resources.displayMetrics.widthPixels
-        val avail = Math.min(dp(act, 560f), (hostW - dp(act, 32f)).coerceAtLeast(1))
+        val avail = Math.min(dp(act, if (hasAction) 560f else 360f), (hostW - dp(act, 32f)).coerceAtLeast(1))
         val actionSpace = if (hasAction) minOf(dp(act, 144f), avail / 2) else 0
         if (hasAction) used += actionSpace + dp(act, 12f)
         tv.maxWidth = (avail - used).coerceAtLeast(1)

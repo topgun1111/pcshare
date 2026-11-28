@@ -7,6 +7,13 @@
 
 
 
+## 2026-11-28 - Compact toast messages
+
+### Fixed
+- Make routine confirmations compact and dismiss them after 1.8 seconds instead of 3 seconds.
+- Keep the toast above the bottom action bar and shorten copy and cut confirmations; Paste here remains available.
+- Keep longer error, Undo and transfer progress notifications available when needed.
+
 ## 2026-11-28 - Home screen text overflow
 
 ### Fixed

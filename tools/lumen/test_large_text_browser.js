@@ -61,6 +61,7 @@ function checkLargeText(errors) {
     viewport.remove();
   }
   checkHomeReflow(errors, styles);
+  checkCompactToast(errors, styles);
 }
 
 /* Home layout regression: actual homeShow class structure, including async storage/count updates. */
@@ -109,5 +110,30 @@ function checkHomeReflow(errors, styles) {
       verify();
     }
     viewport.remove();
+  }
+}
+
+/* Prevent outline .li icons inheriting row geometry and toasts covering the toolbar. */
+function checkCompactToast(errors, styles) {
+  for (const width of [240, 320, 600]) {
+    const frame=document.createElement('iframe');
+    frame.style.cssText='display:block;width:'+width+'px;height:460px;border:0';
+    document.body.appendChild(frame);
+    const doc=frame.contentDocument;
+    doc.open();doc.write('<!doctype html>'+styles+'<body><div id="toast" class="ok" style="display:block"><svg class="tk li" viewBox="0 0 24 24"></svg><button id="tc" style="display:none">Cancel</button><span id="tx">Copied 1 item</span><div id="tp" style="display:none"><i></i></div></div></body>');doc.close();
+    const root=doc.documentElement,win=frame.contentWindow,t=doc.querySelector('#toast'),icon=t.querySelector('.tk');
+    root.setAttribute('data-rm','');t.style.animation='none';root.style.setProperty('--dockh','80px');
+    for(const scale of [100,160,200]){
+      root.classList.toggle('lm-large-text',scale>=130);
+      root.style.setProperty('--t-bodyM-size',14*scale/100+'px');
+      root.style.setProperty('--t-bodyM-lh',20*scale/100+'px');
+      const r=t.getBoundingClientRect(),g=icon.getBoundingClientRect();
+      const fail=reason=>errors.push('Toast '+width+'px at '+scale+'%: '+reason);
+      if(win.getComputedStyle(t).position!=='fixed'||Math.abs(r.bottom-(win.innerHeight-92))>2)fail('not anchored above the dock');
+      if(g.height>21||g.width>21)fail('icon inherited list-row size');
+      if(scale===100&&r.height>48)fail('one-line confirmation too tall');
+      if(r.left<0||r.right>win.innerWidth+1||t.scrollWidth>t.clientWidth+1)fail('horizontal overflow');
+    }
+    frame.remove();
   }
 }

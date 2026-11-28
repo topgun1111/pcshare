@@ -920,11 +920,11 @@ body.galm #fab,body.galm #peers,body.galm #free,body.galm #pathrow,body.galm #nm
 #sheet .card:not(.fu):not(.pfull):not(.pfx):not(.vs)::before{content:'';flex:none;align-self:center;width:32px;height:4px;border-radius:var(--r-full);background:var(--inkDim);margin:0 0 var(--sp-2)}
 #sheet .card.sz-peek{max-height:40vh}#sheet .card.sz-half{max-height:60vh}#sheet .card.sz-tall{max-height:90vh}
 @media(min-width:600px){#sheet{align-items:center;justify-content:center}#sheet .card:not(.fu):not(.pfull):not(.pfx){max-width:640px;max-height:80vh;border-radius:var(--r-xxl);animation:lmpop var(--d-base) cubic-bezier(.2,0,0,1)}}
-#toast{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 32px));box-sizing:border-box;background:var(--cont);color:var(--fg);border:1px solid var(--bd);border-radius:var(--r-xl);padding:var(--sp-3) var(--sp-4);font-size:var(--t-bodyM-size);line-height:var(--t-bodyM-lh)}
+#toast{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:min(360px,calc(100% - 32px));box-sizing:border-box;background:var(--cont);color:var(--fg);border:1px solid var(--bd);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3);font-size:var(--t-bodyM-size);line-height:var(--t-bodyM-lh)}
 #tc,#toast .ta{color:var(--ac)}#tp{background:var(--bd)}#tp i{background:var(--ac)}
 #toast .ta{float:right;max-width:48%;min-height:48px;margin:-4px -6px 0 var(--sp-3);padding:var(--sp-1) var(--sp-3);border-radius:var(--r-m);background:transparent;font:inherit;font-weight:600;white-space:normal;overflow-wrap:anywhere}
 #toast{bottom:calc(var(--dockh,0px) + 12px + env(safe-area-inset-bottom));overflow-wrap:anywhere} #toast .tk{flex:none} #toast.ok .tk{color:var(--success)} #toast.warn .tk{color:var(--warning)} #toast.err .tk{color:var(--error)}
-#toast .tk{width:20px;height:20px;fill:currentColor;vertical-align:-5px;margin-right:var(--sp-2)}
+#toast .tk{display:inline-block;width:20px;height:20px;min-height:0;padding:0;fill:currentColor;vertical-align:-5px;margin-right:var(--sp-2)} /* outline SVG also carries .li; reset list-row geometry */
 #toast.ok .tk{color:var(--ok)}#toast.warn .tk{color:var(--warn)}#toast.err .tk{color:var(--err)}
 @media(prefers-reduced-motion:reduce){#dlg .dcard,#sheet .card{animation:none!important}}
 /*LUMEN-UI:END*/
@@ -1240,7 +1240,7 @@ html[data-rm] .lm-out,html[data-rm] .lm-out .dcard,html[data-rm] .lm-out .card,h
 #sheet .card.lm-drag{transition:none!important;animation:none!important;will-change:transform}
 #sheet .card.lm-snap{transition:transform var(--d-base) var(--ease-spring)}
 #sheet.lm-sw{background:color-mix(in srgb,var(--scrim) calc(var(--lmsw,1)*100%),transparent)}
-#toast{position:relative}
+#toast{position:fixed} /* fixed is already a containing block for the Undo countdown */
 #toast .tu{position:absolute;left:var(--sp-4);right:var(--sp-4);bottom:2px;height:2px;border-radius:var(--r-full);background:currentColor;opacity:.45;transform-origin:left center;animation:lmTu linear forwards;pointer-events:none}
 html[data-rm] #toast .tu{display:none}
 /*LUMEN-UI13:END*/
@@ -1949,7 +1949,7 @@ function lmToastX(t,o,ms){o=o||{};t.className=o.kind||'';t.querySelectorAll('.tk
   const g={ok:'check',warn:'warn',err:'close'}[o.kind];if(g){const k=ic(g,'tk');t.insertBefore(k,t.firstChild);if(o.kind==='ok')lmPulse(k);else if(o.kind==='err')lmShake(k)}
   if(o.action){const a=E('button','ta',o.action.label);a.onclick=e=>{e.stopPropagation();if(!a.isConnected||t.style.display==='none')return;clearTimeout(tt);t.style.display='none';o.action.fn()};t.append(a);if(ms===2800||ms===3000)ms=o.kind==='err'?8000:5000;if(/undo|restore|geri al/i.test(o.action.label)){const u=E('i','tu');u.style.animationDuration=ms+'ms';t.append(u)}}
   else if(o.kind==='err'&&(ms===2800||ms===3000))ms=8000;return ms}
-function toast(msg,ms=3000,pct,o){msg=String(msg??'');if(!msg)return;const explicit=o&&o.kind;const kind=explicit||(pct==null?lmSnackKind(msg):'');o=Object.assign({},o||{},{kind});if(kind==='err'||msg.startsWith('⚠'))appError('toast','ui.html',0);const t=$('#toast'),b=$('#tp');const _pv=t.style.display==='block'?$('#tx').textContent:'',_mg=pct==null&&b.style.display==='none'&&!o.action&&!t.querySelector('.ta')&&t.className===(kind||'')&&(_pv===msg||lmMerge(_pv,msg));if(pct==null&&!_mg)try{toastHp(msg,kind)}catch(_){}$('#tx').textContent=msg;if(_mg&&_pv!==msg)lmPulse($('#tx'));ms=lmToastX(t,o,ms);
+function toast(msg,ms=3000,pct,o){msg=String(msg??'');if(!msg)return;const explicit=o&&o.kind;const kind=explicit||(pct==null?lmSnackKind(msg):'');o=Object.assign({},o||{},{kind});if(kind==='err'||msg.startsWith('⚠'))appError('toast','ui.html',0);const t=$('#toast'),b=$('#tp');const _pv=t.style.display==='block'?$('#tx').textContent:'',_mg=pct==null&&b.style.display==='none'&&!o.action&&!t.querySelector('.ta')&&t.className===(kind||'')&&(_pv===msg||lmMerge(_pv,msg));if(pct==null&&!_mg)try{toastHp(msg,kind)}catch(_){}$('#tx').textContent=msg;if(_mg&&_pv!==msg)lmPulse($('#tx'));ms=lmToastX(t,o,ms);if(pct==null&&!o.action&&kind!=='err'&&kind!=='warn'&&(ms===2800||ms===3000))ms=1800;
   b.style.display=pct==null?'none':'block';$('#tc').style.display=pct==null?'none':'inline-block';if(pct!=null)b.firstChild.style.width=pct+'%';
   t.style.display='block';clearTimeout(tt);if(ms)tt=setTimeout(()=>t.style.display='none',ms)}
 function banner(m){const b=$('#banner');b.textContent=m||'';b.style.display=m?'block':'none'}
@@ -2732,7 +2732,7 @@ function galView(a){
     const ssz=gi().reduce((t,m)=>t+(m.size||0),0);sn.textContent=GS.size+' selected'+(ssz?' \u00b7 '+fmt(ssz):'');
     if(!GS.size)return;
     const actions=[],btn=(k,lb,f,c)=>actions.push({f,l:{k,l:lb,c:c||''}});
-    const clip=async op=>{try{S.clip=await api('POST','/api/clip',{op,dev:D,paths:gp()});toast((op==='cut'?'Cut ':'Copied ')+GS.size+' item(s) - open a folder and tap Paste');clr();renderBar()}catch(e){toast('\u26a0 '+e.message,4000)}};
+    const clip=async op=>{try{S.clip=await api('POST','/api/clip',{op,dev:D,paths:gp()});toast((op==='cut'?'Cut ':'Copied ')+GS.size+' '+(GS.size===1?'item':'items'),1800);clr();renderBar()}catch(e){toast('\u26a0 '+e.message,4000)}};
     if(rem){   // other phone: copy to THIS phone (album picker -> paste), clipboard copy, share, details. Nothing that changes the other phone.
       btn('download','To this phone',async()=>{if(galleryCopyBusy)return;galleryCopyBusy=true;
         try{const ps=gp(),dir=await galPick({v:a.v,path:'\u0000'},'Copy to album on this phone');if(!dir)return;const cf=await askConflicts('local',dir,ps,D,true);if(!cf)return;
@@ -2865,7 +2865,7 @@ function isView(sdir,sname,m0){
     LIST.forEach(m=>{GS.add(key(m));const e=els.get(key(m));if(e)e.classList.add('sel')});upd()};
   const upd=()=>{gNum(GS,els);o.classList.toggle('selm',GS.size>0);gb.textContent='';gb._dockActions=null;sn.textContent=GS.size+' selected';if(!GS.size)return;
     const actions=[],btn=(k,lb,f,c)=>actions.push({f,l:{k,l:lb,c:c||''}});
-    btn('copy','Copy',async()=>{try{S.clip=await api('POST','/api/clip',{op:'copy',dev:'local',paths:gp()});toast('Copied '+GS.size+' item(s) - open a folder and tap Paste');clr();renderBar()}catch(e){toast('\u26a0 '+e.message,4000)}});
+    btn('copy','Copy',async()=>{try{S.clip=await api('POST','/api/clip',{op:'copy',dev:'local',paths:gp()});toast('Copied '+GS.size+' '+(GS.size===1?'item':'items'),1800);clr();renderBar()}catch(e){toast('\u26a0 '+e.message,4000)}});
     btn('share','Share',()=>{if(window.LSAndroid&&LSAndroid.shareFiles){LSAndroid.shareFiles(JSON.stringify({items:gi().map(m=>({name:m.name,size:0,url:location.origin+'/api/dl?dev=local&path='+enc(m.p)}))}));clr()}else toast('Sharing works in the Android app',3000)});
     if(mode!=='n')btn('search','Find similar',()=>similar(gp()));   // few-shot: rank the other pictures against the average of the selected ones
     if(gi().some(pvOK)&&(CAN_PRINT||S.peers.length))btn('print','Print',()=>doPrint(null,{items:gi(),dev:'local',full:1,path:'/',done:clr}));
@@ -2988,7 +2988,7 @@ function risView(D,dn,sdir,sname){
         watchJob(r.job);toast('Copying\u2026',0,0);
         if(await track(r.job)){clr();galForceLocal()}}
       catch(e){toast('\u26a0 '+e.message,5000)}finally{galleryCopyBusy=false}});
-    btn('copy','Copy',async()=>{try{S.clip=await api('POST','/api/clip',{op:'copy',dev:D,paths:gp()});toast('Copied '+GS.size+' item(s) - open a folder and tap Paste');clr();renderBar()}catch(e){toast('\u26a0 '+e.message,4000)}});
+    btn('copy','Copy',async()=>{try{S.clip=await api('POST','/api/clip',{op:'copy',dev:D,paths:gp()});toast('Copied '+GS.size+' '+(GS.size===1?'item':'items'),1800);clr();renderBar()}catch(e){toast('\u26a0 '+e.message,4000)}});
     btn('share','Share',()=>{if(window.LSAndroid&&LSAndroid.shareFiles){LSAndroid.shareFiles(JSON.stringify({items:gi().map(m=>({name:m.name,size:0,url:location.origin+'/api/dl?dev='+enc(D)+'&path='+enc(m.p)}))}));clr()}else toast('Sharing works in the Android app',3000)});
     if(gi().some(pvOK)&&(CAN_PRINT||S.peers.length))btn('print','Print',()=>doPrint(null,{items:gi(),dev:D,full:1,path:'/',done:clr}));
     if(GS.size===1){const m=gi()[0];btn('info','Details',()=>doDetails({name:m.name,size:0,mtime:0},m.p))}
@@ -4433,7 +4433,7 @@ function renderBar(){if(window.nlSyncSel)nlSyncSel();
   try{const g=$('#gal');if(g&&g._pst)g._pst()}catch(e){}   // an album is open: refresh its paste bar too
   try{nlChPush()}catch(e){}}
 async function refreshClip(){try{S.clip=await api('GET','/api/clip')}catch(e){}renderBar()}
-async function setClip(op){try{S.clip=await api('POST','/api/clip',{op,dev:S.dev,paths:selPaths()});toast((op==='cut'?'Cut ':'Copied ')+S.sel.size+' item(s) - open a folder and tap Paste');S.sel.clear();render()}catch(e){toast('⚠ '+e.message,4000)}}
+async function setClip(op){try{S.clip=await api('POST','/api/clip',{op,dev:S.dev,paths:selPaths()});toast((op==='cut'?'Cut ':'Copied ')+S.sel.size+' '+(S.sel.size===1?'item':'items'),1800);S.sel.clear();render()}catch(e){toast('⚠ '+e.message,4000)}}
 async function doPaste(){if(inBin())return toast('Can\'t paste into the Recycle bin',2500);try{const cf=await askConflicts(S.dev,S.path,(S.clip&&S.clip.paths)||[],S.clip&&S.clip.dev,true);if(!cf)return;const r=await api('POST','/api/paste',{dev:S.dev,dir:S.path,conflict:cf});
   watchJob(r.job);if(await track(r.job)){await api('POST','/api/clip',{op:'clear'});S.clip=null;renderBar()}}catch(e){toast('⚠ '+e.message,5000)}}  // paste finished: drop the clipboard bar
 function pickDevice(f,t,extra,after){return new Promise(res=>{
