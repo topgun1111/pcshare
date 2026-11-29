@@ -2980,6 +2980,7 @@ function galView(a){
     if(!it.length){gg.append(E('div','ge','Nothing here'));return}
     sent=E('div');sent.style.cssText='height:1px;grid-column:1/-1';gg.append(sent);more();
     while(n<Math.min(keep,it.length))more();
+    if(GS.size)gNum(GS,els);
     if(oldScroll){
       const cell=anchor!==null?els.get(anchor):null;
       sc.scrollTop=cell?sc.scrollTop+cell.getBoundingClientRect().top-sc.getBoundingClientRect().top-offset:oldScroll;

@@ -71,7 +71,7 @@ function albumFixture(){
     S:{rg:1},enc:encodeURIComponent,thIO:null,thGet:()=>null,thWatch(){},gFmt(){},holdMenu(cell,_,select){cell.select=select},
     pvOK:()=>false,psOK:()=>false,fmt:n=>String(n),lmGalleryDock(){},
     galFetch(){},pullBind(){},isPc:d=>d.startsWith('smb:'),kind:m=>m.name.endsWith('.jpg')?'img':'other',
-    NOTH:/\.svg$/i,jn:(path,name)=>path+'/'+name,gNum(){},
+    NOTH:/\.svg$/i,jn:(path,name)=>path+'/'+name,gNum(selected,elements){for(const name of selected){const tile=elements.get(name);if(tile)tile.dataset.n=1}},
     window:{innerWidth:360,devicePixelRatio:1,IntersectionObserver:Observer},IntersectionObserver:Observer,
     getComputedStyle:()=>({getPropertyValue:()=>''}),lmFitColumns:x=>x,lmTextPercent:()=>100,
     document:{createDocumentFragment:()=>node('fragment')}
@@ -83,11 +83,11 @@ function albumFixture(){
     segment('function galColumns(', '/* ---- image search')+
     "let GALP=null,GALPK=null;return {open:galView,close:galClose,context:()=>GCX};");
   const gallery=create(...Object.values(env));
-  const cells=()=>overlay.children.find(x=>x.cls==='gs').children.find(x=>x.cls==='gg').children.filter(x=>x.cls==='gc');
-  return {gallery,overlay,requests,observers,cells};
+  const cells=()=>overlay.children.find(x=>x.cls==='gs').children.find(x=>x.cls==='gg').children.filter(x=>x.cls.split(' ').includes('gc'));
+  return {gallery,overlay,requests,observers,cells,regenerate:()=>{env.S.rg++;overlay._redraw(true)}};
 }
 async function runAlbum(){
-  const {gallery,overlay,requests,observers,cells}=albumFixture();
+  const {gallery,overlay,requests,observers,cells,regenerate}=albumFixture();
   const album={path:'/Pictures/Large',name:'Large'},
     files=Array.from({length:5000},(_,n)=>({name:n+'.jpg',size:100,mtime:n,dir:false}));
   gallery.open(album);
@@ -112,6 +112,8 @@ async function runAlbum(){
   assert.equal(gallery.context().list.length,4999,'older refresh cannot replace a newer one');
 
   cells()[0].select();
+  regenerate();
+  assert.equal(cells()[0].dataset.n,1,'selected tile is still numbered after reflow');
   const selected=overlay._reload(false);
   requests[4].resolve({items:files.slice(1,-1)});await selected;
   assert.equal(gallery.context().list.length,4999,'background refresh keeps the active selection stable');
