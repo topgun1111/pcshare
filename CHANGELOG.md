@@ -7,6 +7,13 @@
 
 
 
+## 2026-11-29 - Share text and links to Messages
+
+### Changed
+
+- Open Messages with text or links from the Android share sheet already in the text box.
+- Keep existing draft text when another share arrives. Tap Send when it is ready.
+
 ## 2026-11-29 - Update dialog on folded screens
 
 ### Fixed

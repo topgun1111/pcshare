@@ -822,7 +822,7 @@ class MainActivity : Activity() {
                     super.onReceivedError(v, request, error)
                 }
                 override fun onPageFinished(v: WebView, u: String) {
-                    if (u.startsWith("http://127.0.0.1") || u.startsWith("http://localhost")) { mark("pageFinished"); pageReady = true; runShare(); runClipShare(); runPrint(); runOpen(); runShowPath() }
+                    if (u.startsWith("http://127.0.0.1") || u.startsWith("http://localhost")) { mark("pageFinished"); pageReady = true; runShare(); runPrint(); runOpen(); runShowPath() }
                 }
                 // WebView renderer crashed / was killed by Android: rebuild the screen
                 override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
@@ -924,7 +924,7 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) { tryClipSend(); repaintSoon() } }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) repaintSoon() }
 
     /** Screen locked and unlocked while the app was in front: the window surface is recreated and the WebView / native overlay sometimes keep a blank (white) frame until touched. Force a redraw of the whole view tree right away and again after the unlock animation. */
     private fun repaintAll() {
@@ -1054,7 +1054,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); handleShare(i) }
 
-    /** Android share sheet -> copy into <storage>/LANShare Shared so it can be selected and Sent from the UI. */
+    /** Route text shares to Messages and attachments through the chosen file action. */
     private fun handleShare(i: Intent?) {
         if (i != null && i.action == ACTION_PRINT_FILES) {   // picture viewer -> same printer picker as the file list (this phone, Wi-Fi printers, PCs, PDF)
             val paths = i.getStringArrayExtra(X_PATHS)?.toList().orEmpty()
@@ -1088,56 +1088,20 @@ class MainActivity : Activity() {
         val uris: List<Uri> = if (i.action == Intent.ACTION_SEND)
             listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
         else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
-        val viaSend = i.component?.className?.endsWith("SendShareAlias") == true   // plain "LANShare" share entry = print; the "LANShare Send" entry sends the clipboard
-        if (viaSend) {
-            val shownText = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            i.action = null   // consume once
-            clipReq = ClipReq(shownText, uris)
-            tryClipSend()
-            return
-        }
-        if (i.component?.className?.endsWith("PrintSpaceShareAlias") == true) {   // "LANShare Print space" share entry (HANDOVER 9.7 part 3b)
-            i.action = null   // consume once
+        if (i.component?.className?.endsWith("PrintSpaceShareAlias") == true) {
+            i.action = null
             if (uris.isNotEmpty()) shareToPrintSpace(uris)
             return
         }
-        if (uris.isEmpty()) return
-        i.action = null   // consume once
-        copySharedIn(uris, true)
-    }
-
-    private class ClipReq(val text: String?, val uris: List<Uri>)
-    private var clipReq: ClipReq? = null
-    private var pendingClipText: String? = null
-
-    /** "LANShare Send": the clipboard (link / text) goes to the picked device. Android 10+ lets only the focused app read the clipboard, so this waits for window focus.
-     *  Empty clipboard -> the text of the share, then (last resort) the shared files like before. */
-    private fun tryClipSend() {
-        val r = clipReq ?: return
-        if (!hasWindowFocus()) { window.decorView.postDelayed({ tryClipSend() }, 600); return }
-        clipReq = null
-        val fromClip = try {
-            (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
-                ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        } catch (_: Throwable) { null }
-        val text = listOf(fromClip, r.text).firstOrNull { !it.isNullOrBlank() }
-        when {
-            text != null -> { pendingClipText = text; runClipShare() }
-            r.uris.isNotEmpty() -> copySharedIn(r.uris, false)
-            else -> Lm.snack(this, "Clipboard is empty", Toast.LENGTH_LONG)
+        if (uris.isEmpty()) {
+            SharedMessage.textFrom(i)?.let { text ->
+                i.action = null
+                SharedMessage.openDraft(this, text)
+            }
+            return
         }
-    }
-
-    /** Opens the "Send to..." device picker for the clipboard text (waits until the page is loaded). */
-    private fun runClipShare() {
-        val t = pendingClipText ?: return
-        if (!pageReady) return
-        pendingClipText = null
-        web.postDelayed({
-            web.evaluateJavascript(
-                "(async()=>{try{const p=await pickDevice(true,'Send clipboard to\\u2026');if(!p)return;" +
-                "await api('POST','/api/sendclip',{to:p.id,text:" + JSONObject.quote(t) + "});toast('Sent to '+p.name)}catch(e){toast('\\u26a0 '+e.message,5000)}})()", null)
-        }, 1200)
+        i.action = null
+        copySharedIn(uris, toPrint = i.component?.className?.endsWith("SendShareAlias") != true)
     }
 
     /** Share sheet > "LANShare Print space": every picture is streamed into the Print space (core/PrintSpace.kt); nothing is printed or sent. */
