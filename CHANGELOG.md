@@ -7,6 +7,12 @@
 
 
 
+## 2026-11-29 - Prerelease launcher icons
+
+### Added
+
+- Show a diagonal PRE label on the Full and Lite prerelease icons, including Android themed icons.
+
 ## 2026-11-28 - File action feedback placement
 
 - Keep deletion feedback and its Undo action above the floating New button.

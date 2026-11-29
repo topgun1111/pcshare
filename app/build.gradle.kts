@@ -27,6 +27,13 @@ val liteExclude = listOf("fonts/office/**", "fonts/ff_*.ttf", "fonts/tnr-*.ttf",
 android {
     namespace = "com.lanshare.app"
     compileSdk = 34
+
+    // The release workflow passes its preview-v tag as appVersion for both editions.
+    if (appVersion.startsWith("preview-v")) {
+        sourceSets.named("release") {
+            res.srcDir("src/preview/res")
+        }
+    }
     defaultConfig {
         applicationId = "com.lanshare.app"
         minSdk = 24
