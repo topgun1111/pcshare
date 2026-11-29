@@ -3890,6 +3890,8 @@ function openSettings(){
 
   /* ---- Network and sharing ---- */
   sec('Network and sharing','#1e6fd9');
+  if(window.LSAndroid&&LSAndroid.openNotificationSettings)
+    row('info','Android notifications','Manage the sharing status icon and alerts',()=>{close();LSAndroid.openNotificationSettings()});
   row('phone','Device name',$('#nm').dataset.n||'',()=>{close();$('#nm').onclick()});
   if(window.LSAndroid&&LSAndroid.txtDevs){let s='';try{s='Default device: '+(JSON.parse(LSAndroid.txtDevs()).defName||'ask every time')}catch(e){}
     row('send','Text sharing',s,()=>{close();openTextSettings()})}

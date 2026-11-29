@@ -9,6 +9,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
@@ -44,6 +45,7 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
     companion object {
+        private const val REQUEST_NOTIFICATIONS = 1
         const val ACTION_PRINT_SHARED = "com.lanshare.app.PRINT_SHARED"
         const val ACTION_PRINT_FILES = "com.lanshare.app.PRINT_FILES"   // from the picture viewer's Print button: open the printer picker for these files
         const val X_DEV = "dev"
@@ -124,6 +126,26 @@ class MainActivity : Activity() {
                 if (!isFinishing && !isDestroyed && ::web.isInitialized && (web.url?.startsWith("http://127.0.0.1:") == true || web.url?.startsWith("http://localhost:") == true)) {
                     try { startActivity(Intent(this@MainActivity, ErrorLogsActivity::class.java)) }
                     catch (e: Throwable) { com.lanshare.app.core.ErrorLog.exception("Open Error Logs", e) }
+                }
+            }
+        }
+        @JavascriptInterface fun openNotificationSettings() {
+            runOnUiThread {
+                val url = if (::web.isInitialized) web.url else null
+                if (isFinishing || isDestroyed ||
+                    (url?.startsWith("http://127.0.0.1:") != true && url?.startsWith("http://localhost:") != true)
+                ) return@runOnUiThread
+                val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                val settings = if (Build.VERSION.SDK_INT >= 26) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                } else appDetails
+                try {
+                    startActivity(settings)
+                } catch (_: ActivityNotFoundException) {
+                    try { startActivity(appDetails) }
+                    catch (e: ActivityNotFoundException) {
+                        com.lanshare.app.core.ErrorLog.exception("Open notification settings", e)
+                    }
                 }
             }
         }
@@ -862,9 +884,9 @@ class MainActivity : Activity() {
         splash = NlSplash(this, nl, web, root)
         if (b == null) splash.start()      // cold start: draw the last screen natively while the page loads
         mark("splashStarted")   // PERF-DEBUG
+        ContextCompat.startForegroundService(this, Intent(this, LanShareService::class.java))
         askPermissions()
         mark("permissionsAsked")   // PERF-DEBUG
-        ContextCompat.startForegroundService(this, Intent(this, LanShareService::class.java))
         mark("loadStart")   // PERF-DEBUG
         loadWhenReady()
         cleanShared()
@@ -1029,8 +1051,13 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    private var sharingNotificationEnabled: Boolean? = null
+
     override fun onResume() {
         super.onResume()
+        val notificationsEnabled = LanShareService.notificationsEnabled(this)
+        if (sharingNotificationEnabled == false && notificationsEnabled) LanShareService.refresh()
+        sharingNotificationEnabled = notificationsEnabled
         if (!observingMotion) try {
             contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, motionObserver)
             observingMotion = true
@@ -1581,9 +1608,27 @@ class MainActivity : Activity() {
 
     // ---- print on this phone (Android print framework: Wi-Fi/Mopria/vendor plugins/Save as PDF) ----
 
-    @SuppressLint("BatteryLife")
     private fun askPermissions() {
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            return
+        }
+        askStorageAndBatteryPermissions()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            sharingNotificationEnabled = LanShareService.notificationsEnabled(this)
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) LanShareService.refresh()
+            askStorageAndBatteryPermissions()
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun askStorageAndBatteryPermissions() {
         if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager())
             startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
         else if (Build.VERSION.SDK_INT < 30)

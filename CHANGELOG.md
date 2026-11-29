@@ -7,6 +7,17 @@
 
 
 
+## 2026-11-29 - Persistent sharing notification
+
+### Fixed
+
+- Ask for notification permission before opening the storage and battery settings.
+- Show the sharing notification as soon as sharing starts and refresh it when notifications are enabled.
+
+### Added
+
+- Open Android notification settings from PCShare Settings.
+
 ## 2026-11-29 - Share text and links to Messages
 
 ### Changed
