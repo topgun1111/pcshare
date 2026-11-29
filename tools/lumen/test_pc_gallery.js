@@ -38,3 +38,93 @@ async function run(){
   console.log('PC gallery connection regression: PASS');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
+
+function albumFixture(){
+  function node(tag,cls='',label=''){
+    const children=[],classes=new Set(cls.split(' '));
+    const element={tag,cls,label,children,style:{setProperty(){}},dataset:{},isConnected:true,
+      clientWidth:360,clientHeight:720,scrollTop:0,
+      classList:{add(k){classes.add(k)},toggle(k,on){if(on)classes.add(k);else classes.delete(k)},remove(k){classes.delete(k)}},
+      setAttribute(){},
+      append(...items){children.push(...items);for(const item of items)item.parent=element},
+      insertBefore(item,ref){
+        const index=children.indexOf(ref);
+        const added=item.tag==='fragment'?item.children:[item];
+        children.splice(index<0?children.length:index,0,...added);
+        for(const child of added)child.parent=element;
+      },
+      remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)},
+      getBoundingClientRect(){return {top:0,bottom:120}}};
+    Object.defineProperty(element,'textContent',{set(){children.length=0}});
+    return element;
+  }
+  const overlay=node('div'),requests=[],observers=[];
+  const api=(method,url)=>new Promise((resolve,reject)=>requests.push({url,resolve,reject}));
+  class Observer{
+    constructor(callback){this.callback=callback;observers.push(this)}
+    observe(){}
+    unobserve(){}
+    disconnect(){this.disconnected=true}
+  }
+  const env={
+    $:()=>overlay,api,E:node,ic:()=>node('svg'),lmLive:x=>x,LD:(_,fallback)=>fallback,
+    S:{rg:1},enc:encodeURIComponent,thIO:null,thGet:()=>null,thWatch(){},gFmt(){},holdMenu(cell,_,select){cell.select=select},
+    pvOK:()=>false,psOK:()=>false,fmt:n=>String(n),lmGalleryDock(){},
+    galFetch(){},pullBind(){},isPc:d=>d.startsWith('smb:'),kind:m=>m.name.endsWith('.jpg')?'img':'other',
+    NOTH:/\.svg$/i,jn:(path,name)=>path+'/'+name,gNum(){},
+    window:{innerWidth:360,devicePixelRatio:1,IntersectionObserver:Observer},IntersectionObserver:Observer,
+    getComputedStyle:()=>({getPropertyValue:()=>''}),lmFitColumns:x=>x,lmTextPercent:()=>100,
+    document:{createDocumentFragment:()=>node('fragment')}
+  };
+  const segment=(from,to)=>ui.slice(ui.indexOf(from),ui.indexOf(to,ui.indexOf(from)));
+  const create=new Function(...Object.keys(env),
+    segment('let GCX=null;', '/* move-to-album picker:')+
+    segment('const galSort=', 'function galOpts(')+
+    segment('function galColumns(', '/* ---- image search')+
+    "let GALP=null,GALPK=null;return {open:galView,close:galClose,context:()=>GCX};");
+  const gallery=create(...Object.values(env));
+  const cells=()=>overlay.children.find(x=>x.cls==='gs').children.find(x=>x.cls==='gg').children.filter(x=>x.cls==='gc');
+  return {gallery,overlay,requests,observers,cells};
+}
+async function runAlbum(){
+  const {gallery,overlay,requests,observers,cells}=albumFixture();
+  const album={path:'/Pictures/Large',name:'Large'},
+    files=Array.from({length:5000},(_,n)=>({name:n+'.jpg',size:100,mtime:n,dir:false}));
+  gallery.open(album);
+  assert.equal(cells().length,0);
+  requests[0].resolve({items:files});await Promise.resolve();
+  assert.equal(cells().length,21);
+  assert.equal(gallery.context().list.length,5000);
+  observers.at(-1).callback([{isIntersecting:true}]);
+  assert.equal(cells().length,42);
+  gallery.close();assert.equal(observers.at(-1).disconnected,true);
+
+  gallery.open(album);
+  assert.equal(cells().length,21,'cached tiles are available before the request resolves');
+  const firstCell=cells()[0];
+  requests[1].resolve({items:files});await Promise.resolve();
+  assert.equal(cells()[0],firstCell,'unchanged results leave the grid intact');
+  const older=overlay._reload(true),newer=overlay._reload(false);
+  assert.match(requests[2].url,/fresh=1/);
+  requests[3].resolve({items:files.slice(1)});await newer;
+  assert.equal(gallery.context().list.length,4999);
+  requests[2].resolve({items:[]});await older;
+  assert.equal(gallery.context().list.length,4999,'older refresh cannot replace a newer one');
+
+  cells()[0].select();
+  const selected=overlay._reload(false);
+  requests[4].resolve({items:files.slice(1,-1)});await selected;
+  assert.equal(gallery.context().list.length,4999,'background refresh keeps the active selection stable');
+  overlay._sel();
+  assert.equal(gallery.context().list.length,4998,'clearing selection applies the waiting refresh');
+
+  const outstanding=overlay._reload(false);
+  gallery.close();gallery.open({...album,dev:'smb:pc'});
+  assert.equal(cells().length,0,'device caches are isolated');
+  requests[5].resolve({items:[]});await outstanding;
+  assert.equal(gallery.context(),null,'closed album response cannot mutate the new gallery');
+  requests[6].reject(new Error('offline'));await Promise.resolve();
+  assert.equal(overlay.children.find(x=>x.cls==='gs').children[0].hidden,false);
+  console.log('Album reopen and viewport loading regression: PASS');
+}
+runAlbum().catch(e=>{console.error(e);process.exitCode=1});

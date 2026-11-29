@@ -7,6 +7,13 @@
 
 
 
+## 2026-11-29 - Faster album reopening
+
+### Changed
+
+- Reopen recently viewed photo and video albums from memory while checking for changes in the background.
+- Build the first screen of thumbnails ahead of the rest, with fewer tiles to prepare up front.
+
 ## 2026-11-29 - Prerelease launcher icons
 
 ### Added

@@ -2740,8 +2740,23 @@ function mkAlbum(i,P0){
 /* ---- gallery album view (like a gallery app): one album's pictures (Photos) or videos (Videos) in a grid; the file browser's folder is never opened ---- */
 const galJunkName=n=>/^(mipmap|drawable|raw|values|layout|anim|xml|menu)(-[a-z0-9]+)*$/i.test(n),galJunk=a=>(a.n<=1&&!a.v)||galJunkName(a.name);
 let GCX=null;   // while an album is open: the viewers take their list / folder from it instead of the browsed folder
+const galRecent=new Map(),galRecentLimit=3;   // WebView session only, isolated by device, folder and media kind
+function galRemember(key,snapshot){
+  galRecent.delete(key);galRecent.set(key,snapshot);
+  if(galRecent.size>galRecentLimit)galRecent.delete(galRecent.keys().next().value);
+}
+function galSameFiles(a,b){
+  return a.length===b.length&&a.every((x,i)=>{
+    const y=b[i];
+    return x.name===y.name&&x.size===y.size&&x.mtime===y.mtime&&x.path===y.path&&x.hid===y.hid&&x.bid===y.bid;
+  });
+}
+function galBatchSize(cols,width,height){
+  return Math.min(300,cols*(Math.ceil(height/Math.max(1,width/cols))+1));
+}
+function galDispose(o){if(o._albumDispose){o._albumDispose();o._albumDispose=null}}
 const cxd=()=>GCX?GCX.dev:S.dev,cxp=()=>GCX?GCX.path:S.path,cxl=()=>GCX?GCX.list:shown();
-function galClose(){const o=$('#gal');o.style.display='none';o.textContent='';o.classList.remove('selm');o._for=null;o._sel=null;o._pst=null;o._reload=null;o._redraw=null;GCX=null}
+function galClose(){const o=$('#gal');galDispose(o);o.style.display='none';o.textContent='';o.classList.remove('selm');o._for=null;o._sel=null;o._pst=null;o._reload=null;o._redraw=null;GCX=null}
 /* move-to-album picker: existing albums of the same kind (pictures / videos) + "New album"; resolves the target folder path or null */
 function galPick(a,ttl){return new Promise(async res=>{
   const o=$('#sheet');o.textContent='';o.style.display='flex';const card=E('div','card');card.append(E('div','handle'),E('h3','',ttl||'Move to album'));
@@ -2793,12 +2808,15 @@ function pullBind(sc,box,go,ok){
     if(dy>=16&&dy*0.5>=TH){box.classList.add('go');lab.textContent='Refreshing\u2026';setH(46);setTimeout(go,150)}else reset()};
   sc.addEventListener('touchend',end);sc.addEventListener('touchcancel',end)}
 /* video thumbnail size for the album grid: a wide frame is centre-cropped to a square cell, so its long side must be ~1.8 x the cell width in device pixels (folded vs unfolded phone, 2-7 columns) or it gets upscaled and grainy */
-function vidTier(gg,img){const W=(gg&&gg.clientWidth)||window.innerWidth,pc=lmFitColumns(+getComputedStyle(gg).getPropertyValue('--pc')||(window.innerWidth>=900?7:window.innerWidth>=600?5:3),W,lmTextPercent()),cell=W/pc*(window.devicePixelRatio||1);
+function galColumns(gg,width){return lmFitColumns(+getComputedStyle(gg).getPropertyValue('--pc')||(window.innerWidth>=900?7:window.innerWidth>=600?5:3),width,lmTextPercent())}
+function vidTier(width,cols,img){const cell=width/cols*(window.devicePixelRatio||1);
   if(img){const n=cell*1.4;return n<=620?0:n<=980?960:1400}   // photos: base 600 px thumbnail; 4:3 cropped to a square
   const n=cell*1.8;return n<=420?0:n<=660?640:1000}
 function galView(a){
   const D=a.dev||'local',rem=D!=='local';   // rem: album of ANOTHER phone = read-only, files come through /api/..?dev=D
-  const o=$('#gal'),tok=o._for=Math.random();o._redraw=null;o.textContent='';o.style.display='flex';
+  const o=$('#gal');galDispose(o);const tok=o._for=Math.random();
+  const albumKey=D==='vault'?null:JSON.stringify([D,a.path,!!a.v]);
+  o._redraw=null;o.textContent='';o.style.display='flex';
   const hd=E('div','gh'),bk=E('button','ibtn'),tw=E('div','gt'),tt=E('b','',a.name),sb=E('small','',a.n?a.n+(a.n===1?' item':' items'):'\u00a0'),sc=E('div','gs'),gg=E('div','gg');
   bk.append(ic('back'));bk.setAttribute('aria-label','Back');bk.onclick=galClose;
   const pcv=+LD('ls_galpc','')||0;if(pcv)gg.style.setProperty('--pc',pcv);
@@ -2808,13 +2826,18 @@ function galView(a){
   const GS=new Set(),els=new Map(),sh=E('div','gh sl'),sx=E('button','ibtn'),sn=lmLive(E('h2')),sa=E('button','ibtn'),gb=E('div','gb');
   sx.append(ic('close'));sx.setAttribute('aria-label','Cancel selection');sa.append(ic('selall'));sa.setAttribute('aria-label','Select all');sh.append(sx,sn,sa);
   const pb=E('div','gptr'),pst=E('div','gpst');pb.append(E('div'));o.append(hd,sh,pb,sc,gb,pst);
-  let LIST=[],galleryCopyBusy=false;const gp=()=>[...GS].map(n=>jn(a.path,n)),gi=()=>{const mp=new Map(LIST.map(m=>[m.name,m]));return [...GS].map(n=>mp.get(n)).filter(Boolean)};   // selection order (tap order), not list order: it is the order they print / are added
+  let LIST=[],galleryCopyBusy=false,snapshot=null,pending=null,request=0;const gp=()=>[...GS].map(n=>jn(a.path,n)),gi=()=>{const mp=new Map(LIST.map(m=>[m.name,m]));return [...GS].map(n=>mp.get(n)).filter(Boolean)};   // selection order (tap order), not list order: it is the order they print / are added
   const clr=()=>{if(!GS.size)return false;GS.clear();els.forEach(e=>e.classList.remove('sel'));upd();return true};o._sel=clr;
   sx.onclick=clr;sa.onclick=()=>{if(GS.size&&GS.size>=LIST.length){clr();return}   // everything already selected: the button now unselects
     LIST.forEach(m=>{GS.add(m.name);const e=els.get(m.name);if(e)e.classList.add('sel')});upd()};
-  const reload=()=>{GALP=null;GALPK=null;galFetch();galView(a)};
+  const reload=(refreshHome=true)=>{
+    if(refreshHome){GALP=null;GALPK=null;galFetch()}
+    return refreshAlbum(refreshHome);
+  };
   pullBind(sc,pb,reload,()=>!GS.size);   // pull down = rescan the album (also video albums)
-  const upd=()=>{if(o._hu)o._hu();gNum(GS,els);
+  const upd=()=>{
+    if(!GS.size&&pending){const next=pending;pending=null;showAlbum(next,true)}
+    if(o._hu)o._hu();gNum(GS,els);
     o.classList.toggle('selm',GS.size>0);gb.textContent='';gb._dockActions=null;
     const ssz=gi().reduce((t,m)=>t+(m.size||0),0);sn.textContent=GS.size+' selected'+(ssz?' \u00b7 '+fmt(ssz):'');
     if(!GS.size)return;
@@ -2872,74 +2895,146 @@ function galView(a){
     xb.onclick=async()=>{try{await api('POST','/api/clip',{op:'clear'});S.clip=null;renderBar()}catch(e){}};
     pst.append(pbn,xb)};
   o._pst=pasteUpd;o._reload=reload;o._alb=a;pasteUpd();
-  api('GET','/api/ls?dev='+enc(D)+'&path='+enc(a.path)).then(r=>{
-    if(o._for!==tok)return;
-    const all=r.items||[],it=all.filter(x=>!x.dir&&x.name[0]!=='.'&&(a.v?kind(x)==='vid':kind(x)==='img')).sort((x,y)=>(y.mtime||0)-(x.mtime||0));
-    GCX={dev:D,path:a.path,list:it,all:all.filter(x=>!x.dir)};LIST=it;
-    sb.textContent=it.length+(it.length===1?' item':' items');
+  const status=E('div','ge','Loading album…');status.setAttribute('role','status');sc.insertBefore(status,gg);
+  let it=[],n=0,sent=null,io=null,mk0='',tierKey='',tierGen=-1,videoTier=0,photoTier=0,batch=1,grouped=false,groupMode='day',mem=new Map();
+  const stopGrid=()=>{
+    if(io){io.disconnect();io=null}
+    if(thIO)els.forEach(cell=>{thIO.unobserve(cell);cell._th=null});
+  };
+  o._albumDispose=stopGrid;
+  const mk=m=>{const k=kind(m),c=E('div','gc'+(GS.has(m.name)?' sel':''));els.set(m.name,c);c.append(ic('check','ck'));
+    if(k==='vid')c.append(E('span','gd','\u25B6'));else gFmt(c,m.name);
+    if(!NOTH.test(m.name)&&(k==='vid'||m.size<30e6)){
+      const vt=k==='vid'?videoTier:photoTier,
+        key='v3|'+D+'|'+jn(a.path,m.name)+'|'+m.size+'|'+(m.mtime||0)+(vt?'|t'+vt:''),
+        show=t=>{if(!t||!t.u)return;const im=E('img');im.alt='';im.src=t.u;c.insertBefore(im,c.firstChild);
+          if(k==='vid'&&t.d>0){const g=c.querySelector('.gd');if(g)g.textContent='\u25B6 '+fmtDur(t.d)}},
+        hit=thGet(key);
+      if(hit)show(hit);else thWatch(c,()=>rem?({gen:S.rg,key:key,k:'img',url:'/api/rthumb?dev='+enc(D)+'&path='+enc(jn(a.path,m.name))+(vt?'&big=1':'')+(k==='vid'?'&video=1':''),done:show}):({gen:S.rg,key:key,k:k,url:'/api/dl?dev=local&path='+enc(jn(a.path,m.name))+(vt?'&s='+vt:''),done:show}))}
+    c.onclick=()=>{if(c._lp){c._lp=false;return}
+      if(GS.size){GS.has(m.name)?GS.delete(m.name):GS.add(m.name);c.classList.toggle('sel',GS.has(m.name));upd()}
+      else if(k==='vid')playVid(m);else viewImg(m)};
+    holdMenu(c,m,()=>{GS.add(m.name);c.classList.add('sel');upd()});
+    return c};
+  const groupKey=t=>{
+    if(!t)return 0;
+    const d=new Date(t*1000),y=d.getFullYear(),m=d.getMonth();
+    return groupMode==='day'?y*10000+m*100+d.getDate():y*12+m;
+  };
+  const groupLabel=t=>{const d=new Date((t||0)*1000),now=new Date(),k=d.getFullYear()*12+d.getMonth();
+    if(!t)return 'Older';
+    if(groupMode==='day'){const dd=Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);
+      if(dd===0)return 'Today';if(dd===1)return 'Yesterday';
+      if(dd>1&&dd<7)return d.toLocaleString(undefined,{weekday:'long'});
+      const options={weekday:'short',month:'short',day:'numeric'};if(d.getFullYear()!==now.getFullYear())options.year='numeric';
+      return d.toLocaleString(undefined,options)}
+    if(k===now.getFullYear()*12+now.getMonth())return 'This month';
+    const nm=d.toLocaleString(undefined,{month:'long'});return d.getFullYear()===now.getFullYear()?nm:nm+' '+d.getFullYear()};
+  const hds=new Map();   // group key -> heading element
+  const hdUpd=()=>hds.forEach((h,k)=>{const a=mem.get(k)||[];let c=0;for(const nm of a)if(GS.has(nm))c++;const all=c>0&&c===a.length,part=c>0&&c<a.length;h.classList.toggle('sel',all);h.classList.toggle('part',part);h.setAttribute('aria-checked',part?'mixed':String(all))});
+  o._hu=hdUpd;
+  const mkH=(k,lb)=>{const h=E('div','gmh'+(groupMode==='day'?' gdh':''),lb);hds.set(k,h);
+    h.tabIndex=0;h.setAttribute('role','checkbox');h.setAttribute('aria-checked','false');
+    h.onkeydown=e=>{if(!e.repeat&&(e.key===' '||e.key==='Enter')){e.preventDefault();h.click()}};
+    h.onclick=()=>{const a=mem.get(k)||[];if(!a.length)return;const all=a.every(nm=>GS.has(nm));
+      for(const nm of a){if(all)GS.delete(nm);else GS.add(nm);const e=els.get(nm);if(e)e.classList.toggle('sel',!all)}upd()};
+    return h};
+  const more=()=>{
+    const end=Math.min(it.length,n+batch),fr=document.createDocumentFragment();
+    for(;n<end;n++){
+      const item=it[n];
+      if(grouped){const key=groupKey(item.mtime);if(key!==mk0){mk0=key;fr.append(mkH(key,groupLabel(item.mtime)))}}
+      fr.append(mk(item));
+    }
+    gg.insertBefore(fr,sent);
+    if(n>=it.length&&sent){sent.remove();sent=null}
+    hdUpd();
+  };
+  const draw=(resize=false,preserve=false)=>{
+    if(o._for!==tok||!gg.isConnected||!snapshot)return;
+    const width=gg.clientWidth||window.innerWidth,cols=galColumns(gg,width),
+      nextVideoTier=vidTier(width,cols),nextPhotoTier=vidTier(width,cols,true),
+      nextTier=nextVideoTier+'|'+nextPhotoTier;
+    // CSS reflows existing cells for most width changes. Rebuild only if needed to fill the viewport or change thumbnail tiers.
+    batch=galBatchSize(cols,width,sc.clientHeight);
+    if(resize&&nextTier===tierKey&&tierGen===S.rg){if(sent&&n<batch)more();return}
+    let anchor=null,offset=0,keep=0,oldScroll=0;
+    if((resize||preserve)&&sc.scrollTop){
+      const top=sc.getBoundingClientRect().top;oldScroll=sc.scrollTop;keep=n;
+      for(const [name,cell] of els){const r=cell.getBoundingClientRect();if(r.bottom>top){anchor=name;offset=r.top-top;break}}
+    }
+    tierKey=nextTier;tierGen=S.rg;videoTier=nextVideoTier;photoTier=nextPhotoTier;
+    stopGrid();gg.textContent='';els.clear();hds.clear();n=0;sent=null;mk0='';
+    const sort=galSort();grouped=sort==='new'||sort==='old';groupMode=galGrp();
+    if(snapshot.sort!==sort){galSortList(it);snapshot.sort=sort;snapshot.groupMode=null}
+    if(grouped&&snapshot.groupMode!==groupMode){
+      const groups=new Map();
+      for(const item of it){
+        const key=groupKey(item.mtime);
+        if(!groups.has(key))groups.set(key,[]);
+        groups.get(key).push(item.name);
+      }
+      snapshot.groups=groups;snapshot.groupMode=groupMode;
+    }
+    mem=grouped?snapshot.groups:new Map();
     if(!it.length){gg.append(E('div','ge','Nothing here'));return}
-    const mk=m=>{const k=kind(m),c=E('div','gc'+(GS.has(m.name)?' sel':''));els.set(m.name,c);c.append(ic('check','ck'));
-      if(k==='vid')c.append(E('span','gd','\u25B6'));else gFmt(c,m.name);
-      if(!NOTH.test(m.name)&&(k==='vid'||m.size<30e6)){
-        const vt=k==='vid'?vidTier(gg):k==='img'?vidTier(gg,1):0,
-          key='v3|'+D+'|'+jn(a.path,m.name)+'|'+m.size+'|'+(m.mtime||0)+(vt?'|t'+vt:''),
-          show=t=>{if(!t||!t.u)return;const im=E('img');im.alt='';im.src=t.u;c.insertBefore(im,c.firstChild);
-            if(k==='vid'&&t.d>0){const g=c.querySelector('.gd');if(g)g.textContent='\u25B6 '+fmtDur(t.d)}},
-          hit=thGet(key);
-        if(hit)show(hit);else thWatch(c,()=>rem?({gen:S.rg,key:key,k:'img',url:'/api/rthumb?dev='+enc(D)+'&path='+enc(jn(a.path,m.name))+(vt?'&big=1':'')+(k==='vid'?'&video=1':''),done:show}):({gen:S.rg,key:key,k:k,url:'/api/dl?dev=local&path='+enc(jn(a.path,m.name))+(vt?'&s='+vt:''),done:show}))}
-      c.onclick=()=>{if(c._lp){c._lp=false;return}
-        if(GS.size){GS.has(m.name)?GS.delete(m.name):GS.add(m.name);c.classList.toggle('sel',GS.has(m.name));upd()}
-        else if(k==='vid')playVid(m);else viewImg(m)};
-      holdMenu(c,m,()=>{GS.add(m.name);c.classList.add('sel');upd()});
-      return c};
-    let n=0,sent=null,io=null,mk0='',tierKey='',tierGen=-1;const CH=300;
-    const mlab=t=>{const d=new Date((t||0)*1000),now=new Date(),k=d.getFullYear()*12+d.getMonth();
-      if(!t)return['0','Older'];
-      if(galGrp()==='day'){const dk=d.getFullYear()*10000+d.getMonth()*100+d.getDate(),dd=Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);
-        if(dd===0)return[dk,'Today'];if(dd===1)return[dk,'Yesterday'];
-        if(dd>1&&dd<7)return[dk,d.toLocaleString(undefined,{weekday:'long'})];
-        const o={weekday:'short',month:'short',day:'numeric'};if(d.getFullYear()!==now.getFullYear())o.year='numeric';
-        return[dk,d.toLocaleString(undefined,o)]}
-      if(k===now.getFullYear()*12+now.getMonth())return[k,'This month'];
-      const nm=d.toLocaleString(undefined,{month:'long'});return[k,d.getFullYear()===now.getFullYear()?nm:nm+' '+d.getFullYear()]};
-    const mem=new Map(),hds=new Map();   // month key -> names of its pictures / its heading element (tap a month heading = select or unselect the whole month)
-    const hdUpd=()=>hds.forEach((h,k)=>{const a=mem.get(k)||[];let c=0;for(const nm of a)if(GS.has(nm))c++;const all=c>0&&c===a.length,part=c>0&&c<a.length;h.classList.toggle('sel',all);h.classList.toggle('part',part);h.setAttribute('aria-checked',part?'mixed':String(all))});
-    o._hu=hdUpd;
-    const mkH=(k,lb)=>{const h=E('div','gmh'+(galGrp()==='day'?' gdh':''),lb);hds.set(k,h);
-      h.tabIndex=0;h.setAttribute('role','checkbox');h.setAttribute('aria-checked','false');
-      h.onkeydown=e=>{if(!e.repeat&&(e.key===' '||e.key==='Enter')){e.preventDefault();h.click()}};
-      h.onclick=()=>{const a=mem.get(k)||[];if(!a.length)return;const all=a.every(nm=>GS.has(nm));
-        for(const nm of a){if(all)GS.delete(nm);else GS.add(nm);const e=els.get(nm);if(e)e.classList.toggle('sel',!all)}upd()};
-      return h};
-    const more=()=>{const end=Math.min(it.length,n+CH),fr=document.createDocumentFragment(),ds=galSort()==='new'||galSort()==='old';
-      for(;n<end;n++){if(ds){const ml=mlab(it[n].mtime);if(ml[0]!==mk0){mk0=ml[0];fr.append(mkH(ml[0],ml[1]))}}fr.append(mk(it[n]))}   // month headings only while sorted by date
-      gg.insertBefore(fr,sent);if(n>=it.length&&sent){sent.remove();sent=null}hdUpd()};
-    const draw=(resize=false)=>{
-      if(o._for!==tok||!gg.isConnected)return;
-      const nextTier=vidTier(gg)+'|'+vidTier(gg,1);
-      // CSS reflows existing cells for most width changes. Only refresh their images if the decode tier changes.
-      if(resize&&nextTier===tierKey&&tierGen===S.rg)return;
-      let anchor=null,offset=0,keep=0,oldScroll=0;
-      if(resize){
-        const top=sc.getBoundingClientRect().top;oldScroll=sc.scrollTop;keep=n;
-        for(const [name,cell] of els){const r=cell.getBoundingClientRect();if(r.bottom>top){anchor=name;offset=r.top-top;break}}
-      }
-      tierKey=nextTier;tierGen=S.rg;
-      if(io){io.disconnect();io=null}
-      if(typeof thIO!=='undefined'&&thIO)els.forEach(cell=>thIO.unobserve(cell));
-      gg.textContent='';els.clear();hds.clear();mem.clear();n=0;mk0='';galSortList(it);
-      if(galSort()==='new'||galSort()==='old')for(const m of it){const k=mlab(m.mtime)[0];(mem.get(k)||mem.set(k,[]).get(k)).push(m.name)}
-      sent=E('div');sent.style.cssText='height:1px;grid-column:1/-1';gg.append(sent);more();
-      if(resize){while(n<Math.min(keep,it.length))more();gNum(GS,els);
-        const cell=anchor!==null?els.get(anchor):null;
-        sc.scrollTop=cell?sc.scrollTop+cell.getBoundingClientRect().top-sc.getBoundingClientRect().top-offset:oldScroll;
-      }
-      if(n<it.length){if(window.IntersectionObserver){io=new IntersectionObserver(es=>{if(!sent||!sent.isConnected||o._for!==tok){io.disconnect();return}if(es.some(e=>e.isIntersecting))more()},{root:sc,rootMargin:'1500px'});io.observe(sent)}else while(n<it.length)more()}};
-    o._redraw=draw;draw();
-  }).catch(e=>{if(o._for===tok)gg.append(E('div','ge','Can\'t open this album'))})}
+    sent=E('div');sent.style.cssText='height:1px;grid-column:1/-1';gg.append(sent);more();
+    while(n<Math.min(keep,it.length))more();
+    if(oldScroll){
+      const cell=anchor!==null?els.get(anchor):null;
+      sc.scrollTop=cell?sc.scrollTop+cell.getBoundingClientRect().top-sc.getBoundingClientRect().top-offset:oldScroll;
+    }
+    if(sent){
+      if(window.IntersectionObserver){
+        const observer=new IntersectionObserver(entries=>{
+          if(io!==observer||!sent||!sent.isConnected||o._for!==tok)return;
+          if(entries.some(entry=>entry.isIntersecting)){
+            observer.unobserve(sent);more();
+            if(sent)observer.observe(sent);else{observer.disconnect();io=null}
+          }
+        },{root:sc,rootMargin:'400px'});
+        io=observer;observer.observe(sent);
+      }else while(sent)more();
+    }
+  };
+  function showAlbum(next,preserve){
+    snapshot=next;
+    GCX={dev:D,path:a.path,list:next.items,all:next.files};LIST=it=next.items;
+    status.hidden=true;
+    sb.textContent=it.length+(it.length===1?' item':' items');
+    draw(false,preserve);
+  }
+  async function refreshAlbum(fresh=false){
+    const ticket=++request;
+    try{
+      const r=await api('GET','/api/ls?dev='+enc(D)+'&path='+enc(a.path)+(fresh?'&fresh=1':''));
+      if(o._for!==tok||ticket!==request)return;
+      if(!Array.isArray(r.items))throw new Error('Invalid album response');
+      const files=r.items.filter(x=>!x.dir),previous=pending||snapshot;
+      const next=previous&&galSameFiles(previous.files,files)?previous:{
+        files,items:files.filter(x=>x.name[0]!=='.'&&kind(x)===(a.v?'vid':'img'))
+      };
+      if(albumKey!==null)galRemember(albumKey,next);
+      status.hidden=true;
+      if(GS.size)pending=next===snapshot?null:next;
+      else if(next!==snapshot)showAlbum(next,true);
+    }catch(e){
+      if(o._for!==tok||ticket!==request)return;
+      if(albumKey!==null)galRecent.delete(albumKey);
+      status.textContent=snapshot?'Couldn’t refresh this album':'Can’t open this album';
+      status.hidden=false;
+    }finally{
+      if(o._for===tok&&ticket===request){pb.style.height='0px';pb.classList.remove('go')}
+    }
+  }
+  o._redraw=draw;
+  const cached=albumKey!==null&&galRecent.get(albumKey);
+  if(cached){galRemember(albumKey,cached);showAlbum(cached,false)}
+  refreshAlbum();
+}
 /* ---- image search (on-device CLIP + OCR): overlay #gal is reused so back / hide-list logic keeps working; backend = /api/imgs (ImgSearch.kt, ClipEngine.kt) ---- */
 function isView(sdir,sname,m0){
-  const o=$('#gal'),tok=o._for=Math.random();o.textContent='';o.style.display='flex';o.classList.remove('selm');
+  const o=$('#gal');galDispose(o);const tok=o._for=Math.random();o.textContent='';o.style.display='flex';o.classList.remove('selm');
   const hd=E('div','gh'),bk=E('button','ibtn'),tw=E('div','gt'),tt=E('b','',sdir?'AI search \u00b7 '+(sname||sdir):'Image search'),sb=E('small','','\u00a0'),sc=E('div','gs'),bd=E('div','isb'),gg=E('div','gg');
   bk.append(ic('back'));bk.setAttribute('aria-label','Back');bk.onclick=galClose;tw.append(tt,sb);hd.append(bk,tw);
   const GS=new Set(),els=new Map(),sh=E('div','gh sl'),sx=E('button','ibtn'),sn=lmLive(E('h2')),sa=E('button','ibtn'),gb=E('div','gb');
@@ -3058,7 +3153,7 @@ function isView(sdir,sname,m0){
   draw()}
 /* ---- AI search in ANOTHER phone's pictures (HANDOVER_GALLERY.md part 5): runs on that phone through /api/rimgs ---- */
 function risView(D,dn,sdir,sname){
-  const o=$('#gal'),tok=o._for=Math.random();o.textContent='';o.style.display='flex';o.classList.remove('selm');
+  const o=$('#gal');galDispose(o);const tok=o._for=Math.random();o.textContent='';o.style.display='flex';o.classList.remove('selm');
   const hd=E('div','gh'),bk=E('button','ibtn'),tw=E('div','gt'),tt=E('b','','AI search \u00b7 '+(sname||dn)),sb=E('small','',dn),sc=E('div','gs'),bd=E('div','isb'),gg=E('div','gg');
   bk.append(ic('back'));bk.setAttribute('aria-label','Back');bk.onclick=galClose;tw.append(tt,sb);hd.append(bk,tw);
   const GS=new Set(),els=new Map(),sh=E('div','gh sl'),sx=E('button','ibtn'),sn=lmLive(E('h2')),sa=E('button','ibtn'),gb=E('div','gb');
@@ -3376,8 +3471,8 @@ window.lsMediaChanged=()=>{try{
   if(inAlb){
     if(g.classList.contains('selm')||g._for==null)return;   // selecting: never redraw under the finger
     const a=g._alb;if(a&&a.dev&&a.dev!=='local')return;
-    clearTimeout(mwT);mwT=setTimeout(()=>{const sc=g.querySelector('.gs'),y=sc?sc.scrollTop:0;try{g._reload()}catch(e){}
-      [150,500,1200].forEach(t=>setTimeout(()=>{const s2=g.querySelector('.gs');if(s2&&y&&Math.abs(s2.scrollTop-y)>2)s2.scrollTop=y},t))},0);return}
+    const token=g._for;
+    clearTimeout(mwT);mwT=setTimeout(()=>{if(g._for===token&&g._reload)g._reload(false)},0);return}
   if(S.dev==='local'&&galRoot()&&!inArc()){GALT=0;GALP=null;GALPK=null;galFetch();return}   // album home (Gallery / Videos)
   GALA=null;GALT=0;   // elsewhere: albums are read again when the gallery is opened
   if(S.dev==='local'&&!/^\/@/.test(S.path)&&window.lsDirChanged)lsDirChanged()}catch(e){}};
