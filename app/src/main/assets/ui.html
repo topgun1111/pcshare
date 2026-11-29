@@ -2830,9 +2830,9 @@ function galView(a){
   const clr=()=>{if(!GS.size)return false;GS.clear();els.forEach(e=>e.classList.remove('sel'));upd();return true};o._sel=clr;
   sx.onclick=clr;sa.onclick=()=>{if(GS.size&&GS.size>=LIST.length){clr();return}   // everything already selected: the button now unselects
     LIST.forEach(m=>{GS.add(m.name);const e=els.get(m.name);if(e)e.classList.add('sel')});upd()};
-  const reload=(refreshHome=true)=>{
-    if(refreshHome){GALP=null;GALPK=null;galFetch()}
-    return refreshAlbum(refreshHome);
+  const reload=()=>{
+    GALP=null;GALPK=null;galFetch();
+    return refreshAlbum(true);
   };
   pullBind(sc,pb,reload,()=>!GS.size);   // pull down = rescan the album (also video albums)
   const upd=()=>{
@@ -3473,7 +3473,7 @@ window.lsMediaChanged=()=>{try{
     if(g.classList.contains('selm')||g._for==null)return;   // selecting: never redraw under the finger
     const a=g._alb;if(a&&a.dev&&a.dev!=='local')return;
     const token=g._for;
-    clearTimeout(mwT);mwT=setTimeout(()=>{if(g._for===token&&g._reload)g._reload(false)},0);return}
+    clearTimeout(mwT);mwT=setTimeout(()=>{if(g._for===token&&g._reload)g._reload()},0);return}
   if(S.dev==='local'&&galRoot()&&!inArc()){GALT=0;GALP=null;GALPK=null;galFetch();return}   // album home (Gallery / Videos)
   GALA=null;GALT=0;   // elsewhere: albums are read again when the gallery is opened
   if(S.dev==='local'&&!/^\/@/.test(S.path)&&window.lsDirChanged)lsDirChanged()}catch(e){}};

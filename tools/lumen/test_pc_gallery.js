@@ -104,7 +104,7 @@ async function runAlbum(){
   const firstCell=cells()[0];
   requests[1].resolve({items:files});await Promise.resolve();
   assert.equal(cells()[0],firstCell,'unchanged results leave the grid intact');
-  const older=overlay._reload(true),newer=overlay._reload(false);
+  const older=overlay._reload(),newer=overlay._reload();
   assert.match(requests[2].url,/fresh=1/);
   requests[3].resolve({items:files.slice(1)});await newer;
   assert.equal(gallery.context().list.length,4999);
@@ -114,13 +114,13 @@ async function runAlbum(){
   cells()[0].select();
   regenerate();
   assert.equal(cells()[0].dataset.n,1,'selected tile is still numbered after reflow');
-  const selected=overlay._reload(false);
+  const selected=overlay._reload();
   requests[4].resolve({items:files.slice(1,-1)});await selected;
   assert.equal(gallery.context().list.length,4999,'background refresh keeps the active selection stable');
   overlay._sel();
   assert.equal(gallery.context().list.length,4998,'clearing selection applies the waiting refresh');
 
-  const outstanding=overlay._reload(false);
+  const outstanding=overlay._reload();
   gallery.close();gallery.open({...album,dev:'smb:pc'});
   assert.equal(cells().length,0,'device caches are isolated');
   requests[5].resolve({items:[]});await outstanding;
