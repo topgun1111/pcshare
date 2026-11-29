@@ -7,6 +7,12 @@
 
 
 
+## 2026-11-29 - Update dialog on folded screens
+
+### Fixed
+
+- Keep the update dialog, release notes and action buttons inside the screen when folded or resized.
+
 ## 2026-11-29 - Faster album reopening
 
 ### Changed

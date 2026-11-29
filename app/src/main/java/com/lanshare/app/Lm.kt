@@ -498,8 +498,45 @@ object Lm {
         LumenButtons.apply(b, role, label = text, backdrop = backdrop)
     }
 
-    /** Called by AppPal.dlg from the dialog's OnShowListener: everything is optional, any failure leaves the stock dialog as it was. */
-    fun restyle(d: AlertDialog, c: Context, o: Opts? = null) {
+    /** Preserve the platform row so a live dialog can switch back when the window widens. */
+    private fun responsiveActions(c: Context, shown: List<android.widget.Button>, pos: android.widget.Button?): (Boolean) -> Unit {
+        if (shown.size < 2) return {}
+        val row = shown[0].parent as? LinearLayout ?: return {}
+        val longLabel = shown.any { it.text.length > 16 }
+        var original: List<Pair<View, ViewGroup.LayoutParams>>? = null
+        var originalOrientation = row.orientation
+        val primaryMinHeight = pos?.minHeight ?: 0
+        val primaryMinimumHeight = pos?.minimumHeight ?: 0
+        return fit@{ compact ->
+            val largeText = c.resources.configuration.fontScale >= 1.3f
+            val stack = (compact || largeText) && (shown.size >= 3 || longLabel || largeText)
+            val previous = original
+            if (stack == (previous != null)) return@fit
+            val focused = row.findFocus()
+            if (stack) {
+                original = List(row.childCount) { i -> row.getChildAt(i).let { it to it.layoutParams } }
+                originalOrientation = row.orientation
+                row.removeAllViews()
+                row.orientation = LinearLayout.VERTICAL
+                shown.forEachIndexed { i, button ->
+                    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    if (i > 0) lp.topMargin = dp(c, 4f)
+                    if (i == 0 && button === pos) { button.minHeight = dp(c, 56f); button.minimumHeight = dp(c, 56f) }
+                    row.addView(button, lp)
+                }
+            } else if (previous != null) {
+                row.removeAllViews()
+                row.orientation = originalOrientation
+                pos?.let { it.minHeight = primaryMinHeight; it.minimumHeight = primaryMinimumHeight }
+                previous.forEach { (child, lp) -> row.addView(child, lp) }
+                original = null
+            }
+            focused?.requestFocus()
+        }
+    }
+
+    /** Style once on show and return an action-layout callback for fold and resize events. */
+    fun restyle(d: AlertDialog, c: Context, o: Opts? = null): (Boolean) -> Unit {
         val lm = Lumen.of(c)
         val night = AppPal.night(c)
         try { d.window?.setDimAmount(if (night) 0.56f else 0.32f) } catch (_: Throwable) { }
@@ -547,28 +584,9 @@ object Lm {
             if (neg != null && neg.visibility == View.VISIBLE) secondary(neg)
         } catch (_: Throwable) { }
 
-        // phones: stacked, full width, primary on top when there are 3+ actions or a long label
-        try {
-            val phone = c.resources.configuration.screenWidthDp < 600 || c.resources.configuration.fontScale >= 1.3f
-            var longLabel = false
-            for (b in shown) if (b.text.length > 16) longLabel = true
-            if (phone && shown.size >= 2 && (shown.size >= 3 || longLabel || c.resources.configuration.fontScale >= 1.3f)) {
-                val row = shown[0].parent as? LinearLayout
-                if (row != null) {
-                    row.removeAllViews()
-                    row.orientation = LinearLayout.VERTICAL
-                    for (i in shown.indices) {
-                        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                        if (i > 0) lp.topMargin = dp(c, 4f)
-                        if (i == 0 && shown[i] === pos) { shown[i].minHeight = dp(c, 56f); shown[i].minimumHeight = dp(c, 56f) }   // phone dialog primary = 56
-                        row.addView(shown[i], lp)
-                    }
-                    row.requestLayout()
-                }
-            }
-        } catch (_: Throwable) { }
+        val fitActions = responsiveActions(c, shown, pos)
+        fitActions(c.resources.configuration.screenWidthDp < 600)
 
-        // Restack first so removing and reattaching the action views cannot lose safe focus.
         if (danger) shown.firstOrNull { it !== pos && isDismissAction(it.text, o?.kind) }?.requestFocus()
 
         // destructive: hero tile above a centred title
@@ -617,5 +635,6 @@ object Lm {
                 }
             }
         } catch (_: Throwable) { }
+        return fitActions
     }
 }
