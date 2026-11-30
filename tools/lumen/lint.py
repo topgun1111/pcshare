@@ -207,6 +207,11 @@ if '--performance-regression' in sys.argv:
         source=open(os.path.join(_nat,name),encoding='utf-8').read()
         for marker in markers:
             if marker not in source:errs.append(name+': '+marker)
+    scrollbar=open(os.path.join(_nat,'PdfViewerActivity.kt'),encoding='utf-8').read().split('internal class PdfScrollBar',1)[1].split('internal class JpegPdfWriter',1)[0]
+    for marker in ('e.x < width - 28f * d', 'grabOffset = e.y - t', 'y - padT - grabOffset', 'requestDisallowInterceptTouchEvent(false)'):
+        if marker not in scrollbar:errs.append('Fast-scroll gesture regression: '+marker)
+    down=scrollbar.split('MotionEvent.ACTION_DOWN -> {',1)[1].split('MotionEvent.ACTION_MOVE ->',1)[0]
+    if 'move(e.y)' in down:errs.append('Fast-scroll jumps on initial touch')
     print('Performance regression:', 'PASS' if not errs else 'FAIL '+'; '.join(errs))
     sys.exit(1 if errs else 0)
 if '--accessibility-regression' in sys.argv:

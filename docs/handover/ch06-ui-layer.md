@@ -28,6 +28,8 @@ The page stays HTML; Kotlin draws the heavy parts on top. **The long design note
 
 Other native pieces: `NlSearch.kt` (native twin of `#srow`, rect from `nlSrPush()`), `NlSheets.kt` (View pane / sort sheets, `St.gal`), `NlFileIcons.kt` (coloured Word / Excel / PowerPoint / PDF / zip / apk / image / video / audio icons), `NlSplash.kt` (instant start: on pause it stores the first 120 rows of the shown folder, palette, list geometry and two small pictures of the page chrome and draws them natively while the WebView still loads ui.html; drawing the last folder briefly before the Main menu is a known quirk), `UiScale` (text scale `UiScale.tf`).
 
+**2026-11-30 preview scroll fix:** The shared `PdfScrollBar` overlays the full native file list and PDF viewer. Its ACTION_DOWN previously accepted any X coordinate within the thumb's Y band, causing ordinary row swipes to scrub in the opposite direction. Restrict capture to the rightmost 28 scaled dp and the visible thumb band; retain the touch offset instead of jumping on DOWN; release interception on UP/CANCEL. Applies to normal folders and archives. Existing performance regression checks guard the source invariants; physical-device validation pending.
+
 **Look decisions (all native + page twin)**
 - **Classic folder** (paper-sheet icon) in every view: `NlClassicFolder` (100 x 87.7 unit box) used by `NlGridView.folder` and `NlRowView`; page twin `FOLD` (viewBox 100x88); `#list.v-grid .fold svg` 100 % wide.
 - **Grid cards**: no date line (count / size only), folder icon 62 % of the card square; the category badge (DCIM, Download, Music...) is drawn INSIDE the folder icon (centre of the front panel); with a badge the folder grows to >= 62 dp (max 94 % of the card) so a 24 dp badge fits.

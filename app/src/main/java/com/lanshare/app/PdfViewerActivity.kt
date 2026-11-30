@@ -1561,6 +1561,7 @@ internal class PdfScrollBar(c: Context, private val overlayDensity: Float? = nul
 
     private fun travel() = maxOf(1f, height - padT - padB - th)
     private fun thumbTop() = padT + fraction * travel()
+    private var grabOffset = 0f
 
     /** Show the scroller for a moment (called while the list scrolls). */
     fun flash() {
@@ -1591,16 +1592,18 @@ internal class PdfScrollBar(c: Context, private val overlayDensity: Float? = nul
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val t = thumbTop()
-                if (alpha < 0.2f || e.y < t - 14f * d || e.y > t + th + 14f * d) return false     // not on the thumb: the list gets it
+                // This view overlays the whole list/PDF. Only a touch near the actual right-edge thumb may scrub.
+                if (alpha < 0.2f || e.x < width - 28f * d || e.y < t - 14f * d || e.y > t + th + 14f * d) return false
+                grabOffset = e.y - t
                 dragging = true
                 parent?.requestDisallowInterceptTouchEvent(true)
                 animate().cancel(); alpha = 1f; removeCallbacks(hide)
-                move(e.y)
+                invalidate() // Do not jump to the finger on DOWN; preserve the original grab point.
                 return true
             }
             MotionEvent.ACTION_MOVE -> { if (dragging) move(e.y); return dragging }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging) { dragging = false; invalidate(); removeCallbacks(hide); postDelayed(hide, 600) }
+                if (dragging) { dragging = false; parent?.requestDisallowInterceptTouchEvent(false); invalidate(); removeCallbacks(hide); postDelayed(hide, 600) }
                 return true
             }
         }
@@ -1608,7 +1611,7 @@ internal class PdfScrollBar(c: Context, private val overlayDensity: Float? = nul
     }
 
     private fun move(y: Float) {
-        fraction = ((y - padT - th / 2) / travel()).coerceIn(0f, 1f)
+        fraction = ((y - padT - grabOffset) / travel()).coerceIn(0f, 1f)
         onDrag?.invoke(fraction)
         invalidate()
     }

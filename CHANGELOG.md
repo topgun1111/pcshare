@@ -7,6 +7,13 @@
 
 
 
+## 2026-11-30 - File list scrolling
+
+### Fixed
+
+- Stop normal scrolling from accidentally activating the fast-scroll handle in file lists, including ZIP contents and the PDF viewer.
+- Keep the scroll position steady when grabbing the fast-scroll handle.
+
 ## 2026-11-29 - Persistent sharing notification
 
 ### Fixed
