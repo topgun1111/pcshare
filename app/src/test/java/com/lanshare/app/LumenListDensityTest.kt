@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,14 +50,45 @@ class LumenListDensityTest {
         bar.layout(0, 0, 360, 600)
         bar.fraction = 0.5f
         bar.flash()
-        assertTrue(touch(bar, MotionEvent.ACTION_DOWN, 300f))
+        assertTrue(touch(bar, MotionEvent.ACTION_DOWN, 300f, x = 350f))
 
         bar.densityChanged(2f)
         assertTrue(bar.dragging)
         assertEquals(0.5f, bar.fraction, 0.001f)
-        touch(bar, MotionEvent.ACTION_MOVE, 450f)
+        touch(bar, MotionEvent.ACTION_MOVE, 450f, x = 350f)
         assertTrue(bar.fraction > 0.5f)
-        touch(bar, MotionEvent.ACTION_UP, 450f)
+        touch(bar, MotionEvent.ACTION_UP, 450f, x = 350f)
+        assertFalse(bar.dragging)
+    }
+
+    @Test fun scrollbarOnlyCapturesTheVisibleRightEdgeThumb() {
+        val bar = PdfScrollBar(context, 1f)
+        bar.layout(0, 0, 360, 600)
+        bar.fraction = 0.5f
+        val changes = mutableListOf<Float>()
+        bar.onDrag = { changes.add(it) }
+
+        assertFalse(touch(bar, MotionEvent.ACTION_DOWN, 310f, x = 350f))
+        bar.flash()
+        for (x in listOf(24f, 180f, 331f)) {
+            assertFalse(touch(bar, MotionEvent.ACTION_DOWN, 310f, x = x))
+            assertFalse(bar.dragging)
+        }
+        assertFalse(touch(bar, MotionEvent.ACTION_DOWN, 100f, x = 350f))
+        assertTrue(changes.isEmpty())
+
+        // Deliberately grab off centre; DOWN must not jump or invoke the callback.
+        assertTrue(touch(bar, MotionEvent.ACTION_DOWN, 310f, x = 350f))
+        assertTrue(bar.dragging)
+        assertEquals(0.5f, bar.fraction, 0.001f)
+        assertTrue(changes.isEmpty())
+        touch(bar, MotionEvent.ACTION_MOVE, 410f, x = 350f)
+        assertEquals(0.5f + 100f / 548f, bar.fraction, 0.001f)
+        touch(bar, MotionEvent.ACTION_MOVE, 210f, x = 350f)
+        assertEquals(0.5f - 100f / 548f, bar.fraction, 0.001f)
+        touch(bar, MotionEvent.ACTION_CANCEL, 210f, x = 350f)
+        assertFalse(bar.dragging)
+        assertEquals(2, changes.size)
     }
 
     @Test fun rowsKeepTouchAndTextHeightAcrossViewportDensity() {
@@ -65,9 +97,9 @@ class LumenListDensityTest {
         assertEquals(176f, nlRowHeight(72f, 152f, 2f), 0f)
     }
 
-    private fun touch(view: View, action: Int, y: Float): Boolean {
+    private fun touch(view: View, action: Int, y: Float, x: Float = 24f): Boolean {
         val now = SystemClock.uptimeMillis()
-        val event = MotionEvent.obtain(now, now, action, 24f, y, 0)
+        val event = MotionEvent.obtain(now, now, action, x, y, 0)
         return try { view.dispatchTouchEvent(event) } finally { event.recycle() }
     }
 }
