@@ -57,6 +57,7 @@ class MainActivity : Activity() {
         const val X_SHOW_OPEN = "show_open"   // ... and the file name to open in that folder
     }
     private lateinit var web: WebView
+    private var rendererGone = false
 
     internal fun setModalGlassFallback(active: Boolean) {
         if (!::web.isInitialized || isDestroyed) return
@@ -849,7 +850,15 @@ class MainActivity : Activity() {
                 // WebView renderer crashed / was killed by Android: rebuild the screen
                 override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
                     com.lanshare.app.core.ErrorLog.record("WebView renderer", if (d.didCrash()) "Renderer crashed" else "Renderer killed by Android")
-                    runOnUiThread { recreate() }; return true
+                    if (!rendererGone) {
+                        rendererGone = true
+                        // A dead renderer's WebView cannot be reused. Detach and destroy it before rebuilding.
+                        v.removeCallbacks(viewportSync)
+                        (v.parent as? android.view.ViewGroup)?.removeView(v)
+                        v.destroy()
+                        if (!isFinishing && !isDestroyed) recreate()
+                    }
+                    return true
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -1024,10 +1033,14 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (isFinishing) try { com.lanshare.app.pe.PePc.endLiveShell() } catch (_: Throwable) { }
         dirWatch.stop(); mediaWatch.pause(); MediaWatch.cur = null
-        if (::web.isInitialized) web.removeCallbacks(viewportSync)
+        if (::web.isInitialized && !rendererGone) web.removeCallbacks(viewportSync)
         if (::nl.isInitialized) nl.release()
         if (::chrome.isInitialized) chrome.release()
         if (::drawer.isInitialized) drawer.release()
+        if (::web.isInitialized && !rendererGone) {
+            (web.parent as? android.view.ViewGroup)?.removeView(web)
+            web.destroy()
+        }
         super.onDestroy()
     }
 

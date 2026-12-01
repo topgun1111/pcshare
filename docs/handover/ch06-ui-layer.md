@@ -105,3 +105,7 @@ Native and WebView remain a single hybrid architecture. Foldable phases preserve
 ### Devices sheet refresh
 
 The Devices sheet starts a scan and redraws its peer rows on each current polling result. It keeps keyboard focus on the same device when reachability changes and offers Scan again and SMB Shares. Add by IP remains for LANShare peers. Windows file browsing uses SMB Shares with the PC's Tailscale address or hostname. Browser regression checks cover late peer arrival, an empty or failed poll, focus and the SMB shortcut. A real tailnet connection remains a device acceptance check.
+
+
+### Large album stability (2026-12-01, preview)
+Album tiles retain geometry and selection but release image nodes outside a 300 px viewport margin; stale thumbnail completions are guarded by per-tile visibility tickets. Thumbnail metadata cache is bounded (512 entries or 8 MiB estimated strings), album requests avoid persistent base64 writes and full-original fallback; native server disk thumbnails remain. Selection lookup is indexed once per album snapshot. Renderer crash recovery detaches and destroys the old WebView before recreating the Activity; normal destruction also disposes the WebView. Regression test exercises offscreen removal and stale callbacks; CI and physical-device confirmation pending. If an image cannot produce a thumbnail, its tile remains selectable/openable. Exact reported crash cause not confirmed without device logs.

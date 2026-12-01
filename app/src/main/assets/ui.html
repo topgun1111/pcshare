@@ -2826,7 +2826,7 @@ function galView(a){
   const GS=new Set(),els=new Map(),sh=E('div','gh sl'),sx=E('button','ibtn'),sn=lmLive(E('h2')),sa=E('button','ibtn'),gb=E('div','gb');
   sx.append(ic('close'));sx.setAttribute('aria-label','Cancel selection');sa.append(ic('selall'));sa.setAttribute('aria-label','Select all');sh.append(sx,sn,sa);
   const pb=E('div','gptr'),pst=E('div','gpst');pb.append(E('div'));o.append(hd,sh,pb,sc,gb,pst);
-  let LIST=[],galleryCopyBusy=false,snapshot=null,pending=null,request=0;const gp=()=>[...GS].map(n=>jn(a.path,n)),gi=()=>{const mp=new Map(LIST.map(m=>[m.name,m]));return [...GS].map(n=>mp.get(n)).filter(Boolean)};   // selection order (tap order), not list order: it is the order they print / are added
+  let LIST=[],galleryCopyBusy=false,snapshot=null,pending=null,request=0,byName=new Map();const gp=()=>[...GS].map(n=>jn(a.path,n)),gi=()=>[...GS].map(n=>byName.get(n)).filter(Boolean);   // selection order (tap order), not list order: it is the order they print / are added
   const clr=()=>{if(!GS.size)return false;GS.clear();els.forEach(e=>e.classList.remove('sel'));upd();return true};o._sel=clr;
   sx.onclick=clr;sa.onclick=()=>{if(GS.size&&GS.size>=LIST.length){clr();return}   // everything already selected: the button now unselects
     LIST.forEach(m=>{GS.add(m.name);const e=els.get(m.name);if(e)e.classList.add('sel')});upd()};
@@ -2897,9 +2897,20 @@ function galView(a){
   o._pst=pasteUpd;o._reload=reload;o._alb=a;pasteUpd();
   const status=E('div','ge','Loading album…');status.setAttribute('role','status');sc.insertBefore(status,gg);
   let it=[],n=0,sent=null,io=null,mk0='',tierKey='',tierGen=-1,videoTier=0,photoTier=0,batch=1,grouped=false,groupMode='day',mem=new Map();
+  // Keep tile geometry and selection, but only retain decoded images around the viewport.
+  let albumThumbIO=null;
   const stopGrid=()=>{
     if(io){io.disconnect();io=null}
-    if(thIO)els.forEach(cell=>{thIO.unobserve(cell);cell._th=null});
+    if(albumThumbIO){albumThumbIO.disconnect();albumThumbIO=null}
+    els.forEach(cell=>{if(cell._albumThumb)cell._albumThumb(false)});
+  };
+  const thumbObserver=()=>{
+    if(albumThumbIO||!window.IntersectionObserver)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(albumThumbIO!==observer||o._for!==tok)return;
+      entries.forEach(entry=>{if(entry.target._albumThumb)entry.target._albumThumb(entry.isIntersecting)});
+    },{root:sc,rootMargin:'300px'});
+    albumThumbIO=observer;
   };
   o._albumDispose=stopGrid;
   const mk=m=>{const k=kind(m),c=E('div','gc'+(GS.has(m.name)?' sel':''));els.set(m.name,c);c.append(ic('check','ck'));
@@ -2907,10 +2918,20 @@ function galView(a){
     if(!NOTH.test(m.name)&&(k==='vid'||m.size<30e6)){
       const vt=k==='vid'?videoTier:photoTier,
         key='v3|'+D+'|'+jn(a.path,m.name)+'|'+m.size+'|'+(m.mtime||0)+(vt?'|t'+vt:''),
-        show=t=>{if(!t||!t.u)return;const im=E('img');im.alt='';im.src=t.u;c.insertBefore(im,c.firstChild);
-          if(k==='vid'&&t.d>0){const g=c.querySelector('.gd');if(g)g.textContent='\u25B6 '+fmtDur(t.d)}},
-        hit=thGet(key);
-      if(hit)show(hit);else thWatch(c,()=>rem?({gen:S.rg,key:key,k:'img',url:'/api/rthumb?dev='+enc(D)+'&path='+enc(jn(a.path,m.name))+(vt?'&big=1':'')+(k==='vid'?'&video=1':''),done:show}):({gen:S.rg,key:key,k:k,url:'/api/dl?dev=local&path='+enc(jn(a.path,m.name))+(vt?'&s='+vt:''),done:show}))}
+        url=rem?'/api/rthumb?dev='+enc(D)+'&path='+enc(jn(a.path,m.name))+(vt?'&big=1':'')+(k==='vid'?'&video=1':''):'/api/dl?dev=local&path='+enc(jn(a.path,m.name))+(vt?'&s='+vt:'');
+      let image=null,visible=false,ticket=0;
+      c._albumThumb=on=>{
+        if(on===visible)return;visible=on;const token=++ticket;
+        if(!on){if(image){image.removeAttribute('src');image.remove();image=null}return}
+        const valid=()=>visible&&ticket===token&&o._for===tok&&els.get(m.name)===c;
+        const show=t=>{if(!valid()||!t||!t.u||image)return;const im=E('img');im.alt='';im.decoding='async';im.src=t.u;image=im;c.insertBefore(im,c.firstChild);
+          if(k==='vid'&&t.d>0){const g=c.querySelector('.gd');if(g)g.textContent='\u25B6 '+fmtDur(t.d)}};
+        const hit=thGet(key);
+        if(hit&&hit.u)show(hit);else thEnqueue({gen:S.rg,key,k:rem?'img':k,url,done:show,valid,album:true});
+      };
+      thumbObserver();
+      if(albumThumbIO)albumThumbIO.observe(c);else c._albumThumb(true);
+    }
     c.onclick=()=>{if(c._lp){c._lp=false;return}
       if(GS.size){GS.has(m.name)?GS.delete(m.name):GS.add(m.name);c.classList.toggle('sel',GS.has(m.name));upd()}
       else if(k==='vid')playVid(m);else viewImg(m)};
@@ -3000,7 +3021,7 @@ function galView(a){
   };
   function showAlbum(next,preserve){
     snapshot=next;
-    GCX={dev:D,path:a.path,list:next.items,all:next.files};LIST=it=next.items;
+    GCX={dev:D,path:a.path,list:next.items,all:next.files};LIST=it=next.items;byName=new Map(LIST.map(m=>[m.name,m]));
     status.hidden=true;
     sb.textContent=it.length+(it.length===1?' item':' items');
     draw(false,preserve);
@@ -3632,34 +3653,38 @@ function openMedia(first){
     [idx-1,idx+1].forEach(k=>{const n=L[k];if(n&&kind(n)==='img'&&(n.size||0)<12e6){const p=new Image();p.src=U(n)}})}
   load(0)}
 /* ---- video thumbnails: made in the browser from the video itself, cached ---- */
-const THQ=[];let thBusy=0;const thMem={};
+const THQ=[];let thBusy=0;const thMem=new Map();let thMemBytes=0;
+const TH_MEM_MAX=512,TH_MEM_BYTES=8*1024*1024;
+function thRemember(k,t){const old=thMem.get(k);if(old){thMemBytes-=old.bytes;thMem.delete(k)}const bytes=(t.u||'').length*2+128;if(bytes>TH_MEM_BYTES)return;thMem.set(k,{t,bytes});thMemBytes+=bytes;while(thMem.size>TH_MEM_MAX||thMemBytes>TH_MEM_BYTES){const first=thMem.keys().next().value;thMemBytes-=thMem.get(first).bytes;thMem.delete(first)}}
 const thKey=i=>'v3|'+S.dev+'|'+S.path+'/'+i.name+'|'+i.size+'|'+(i.mtime||0);
 const fmtDur=d=>{d=Math.round(d);const h=Math.floor(d/3600),m=Math.floor(d%3600/60),x=d%60,z=n=>(n<10?'0':'')+n;return h?h+':'+z(m)+':'+z(x):m+':'+z(x)};
-function thGet(k){if(thMem[k])return thMem[k];try{const v=localStorage.getItem('ls_th:'+k);if(v){thMem[k]=JSON.parse(v);return thMem[k]}}catch(e){}return null}
-function thPut(k,t){thMem[k]=t;if(!t.u)return;
+function thGet(k){const hit=thMem.get(k);if(hit){thMem.delete(k);thMem.set(k,hit);return hit.t}try{const v=localStorage.getItem('ls_th:'+k);if(v){const t=JSON.parse(v);thRemember(k,t);return t}}catch(e){}return null}
+function thPut(k,t,album=false){thRemember(k,t);if(!t.u||album)return;
   (window.requestIdleCallback||(f=>setTimeout(f,300)))(()=>{  // localStorage is synchronous: never write while the user is scrolling/tapping
   try{localStorage.setItem('ls_th:'+k,JSON.stringify(t))}
   catch(e){try{Object.keys(localStorage).filter(x=>x.indexOf('ls_th:')===0).forEach(x=>localStorage.removeItem(x));localStorage.setItem('ls_th:'+k,JSON.stringify(t))}catch(e2){}}})}
-const thIO=('IntersectionObserver' in window)?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){thIO.unobserve(e.target);const f=e.target._th;if(f){e.target._th=null;THQ.push(f());thPump()}}}),{rootMargin:'300px'}):null;
-function thWatch(el,f){if(thIO){el._th=f;thIO.observe(el)}else{THQ.push(f());thPump()}}
+const thIO=('IntersectionObserver' in window)?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){thIO.unobserve(e.target);const f=e.target._th;if(f){e.target._th=null;thEnqueue(f())}}}),{rootMargin:'300px'}):null;
+function thWatch(el,f){if(thIO){el._th=f;thIO.observe(el)}else{thEnqueue(f())}}
+function thEnqueue(j){THQ.push(j);thPump()}
 function thPump(){
-  while(thBusy<4&&THQ.length){const j=THQ.shift();if(j.gen!==S.rg)continue;thBusy++;
-    thMake(j.url,j.k).then(t=>{thPut(j.key,t);if(j.gen===S.rg)j.done(t)}).catch(()=>{thMem[j.key]={u:null,d:0}}).then(()=>{thBusy--;thPump()})}}
-function thMake(url,kd){return new Promise((res,rej)=>{
+  while(thBusy<4&&THQ.length){const j=THQ.shift();if(j.gen!==S.rg||(j.valid&&!j.valid()))continue;thBusy++;
+    thMake(j.url,j.k,!!j.album).then(t=>{thPut(j.key,t,!!j.album);if(j.gen===S.rg&&(!j.valid||j.valid()))j.done(t)}).catch(()=>{if(!j.album)thRemember(j.key,{u:null,d:0})}).then(()=>{thBusy--;thPump()})}}
+function thMake(url,kd,album=false){return new Promise((res,rej)=>{
   if(kd==='img'||kd==='office'){const im=new Image();let done=false,tryFull=false;const tm=setTimeout(()=>{if(!done){done=true;im.src='';rej(new Error('thumb'))}},20000);
     im.onload=()=>{if(done)return;done=true;clearTimeout(tm);try{const w=im.naturalWidth,h=im.naturalHeight;if(!w||!h)return rej(new Error('thumb'));
+      if(album&&url.startsWith('/api/rthumb?'))return res({u:url,d:0});
       if(!tryFull&&im.src.indexOf('/api/thumb?')>=0)return res({u:'/api/thumb?'+url.slice(8)+'&q=95',d:0});   // server thumb is already small + disk-cached: use as is (no canvas, no base64)
       const big=url.indexOf('&big=1')>0,sc=Math.min(1,(big?1000:400)/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*sc);c.height=Math.round(h*sc);
       c.getContext('2d').drawImage(im,0,0,c.width,c.height);res({u:c.toDataURL('image/jpeg',0.95),d:0})}catch(e){rej(e)}};
     // phone-made small JPEG first (Pillow); fall back to the original if the server can't make one
-    im.onerror=()=>{if(done)return;if(kd==='img'&&!tryFull&&url.indexOf('/api/dl?')===0){tryFull=true;im.src=url;return}done=true;clearTimeout(tm);rej(new Error('thumb'))};
+    im.onerror=()=>{if(done)return;if(!album&&kd==='img'&&!tryFull&&url.indexOf('/api/dl?')===0){tryFull=true;im.src=url;return}done=true;clearTimeout(tm);rej(new Error('thumb'))};
     im.decoding='async';im.src=url.indexOf('/api/dl?')===0?'/api/thumb?'+url.slice(8)+'&q=95':url;return}
   /* Android app: the phone grabs the frame natively (MKV/AVI/HEVC ... that the WebView cannot decode); on failure the in-browser method below runs */
   if(kd==='vid'&&window.LSAndroid&&url.indexOf('/api/dl?')===0){
     fetch('/api/vthumb?'+url.slice(8)).then(r=>{if(!r.ok)throw new Error('vthumb');const d=parseInt(r.headers.get('X-Duration')||'0',10)/1000;
-      if(/[&?](big|s)=/.test(url))return r.blob().then(()=>({u:'/api/vthumb?'+url.slice(8)+'&q=95',d:d}));   // sharper sizes: keep only the URL (phone-side disk cache + HTTP cache), a base64 copy of each would fill localStorage
+      if(album||/[&?](big|s)=/.test(url))return r.blob().then(()=>({u:'/api/vthumb?'+url.slice(8)+'&q=95',d:d}));   // sharper sizes: keep only the URL (phone-side disk cache + HTTP cache), a base64 copy of each would fill localStorage
       return r.blob().then(b=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok({u:fr.result,d:d});fr.onerror=no;fr.readAsDataURL(b)}))})
-      .then(res,()=>thMake(url,'vid-browser').then(res,rej));return}
+      .then(res,()=>album?rej(new Error('thumb')):thMake(url,'vid-browser').then(res,rej));return}
   /* Video element must live in the DOM and use preload=auto: detached/metadata-only <video> in Android WebView never decodes a frame. */
   const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.preload='auto';
   v.setAttribute('playsinline','');v.setAttribute('muted','');

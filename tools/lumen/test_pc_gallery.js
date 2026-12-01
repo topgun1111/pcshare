@@ -45,7 +45,7 @@ function albumFixture(){
     const element={tag,cls,label,children,style:{setProperty(){}},dataset:{},isConnected:true,
       clientWidth:360,clientHeight:720,scrollTop:0,
       classList:{add(k){classes.add(k)},toggle(k,on){if(on)classes.add(k);else classes.delete(k)},remove(k){classes.delete(k)}},
-      setAttribute(){},
+      setAttribute(){},removeAttribute(){},
       append(...items){children.push(...items);for(const item of items)item.parent=element},
       insertBefore(item,ref){
         const index=children.indexOf(ref);
@@ -56,9 +56,10 @@ function albumFixture(){
       remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)},
       getBoundingClientRect(){return {top:0,bottom:120}}};
     Object.defineProperty(element,'textContent',{set(){children.length=0}});
+    Object.defineProperty(element,'firstChild',{get(){return children[0]}});
     return element;
   }
-  const overlay=node('div'),requests=[],observers=[];
+  const overlay=node('div'),requests=[],observers=[],thumbJobs=[];
   const api=(method,url)=>new Promise((resolve,reject)=>requests.push({url,resolve,reject}));
   class Observer{
     constructor(callback){this.callback=callback;observers.push(this)}
@@ -68,7 +69,7 @@ function albumFixture(){
   }
   const env={
     $:()=>overlay,api,E:node,ic:()=>node('svg'),lmLive:x=>x,LD:(_,fallback)=>fallback,
-    S:{rg:1},enc:encodeURIComponent,thIO:null,thGet:()=>null,thWatch(){},gFmt(){},holdMenu(cell,_,select){cell.select=select},
+    S:{rg:1},enc:encodeURIComponent,thIO:null,thGet:()=>null,thWatch(){},thEnqueue(j){thumbJobs.push(j)},gFmt(){},holdMenu(cell,_,select){cell.select=select},
     pvOK:()=>false,psOK:()=>false,fmt:n=>String(n),lmGalleryDock(){},
     galFetch(){},pullBind(){},isPc:d=>d.startsWith('smb:'),kind:m=>m.name.endsWith('.jpg')?'img':'other',
     NOTH:/\.svg$/i,jn:(path,name)=>path+'/'+name,gNum(selected,elements){for(const name of selected){const tile=elements.get(name);if(tile)tile.dataset.n=1}},
@@ -84,10 +85,10 @@ function albumFixture(){
     "let GALP=null,GALPK=null;return {open:galView,close:galClose,context:()=>GCX};");
   const gallery=create(...Object.values(env));
   const cells=()=>overlay.children.find(x=>x.cls==='gs').children.find(x=>x.cls==='gg').children.filter(x=>x.cls.split(' ').includes('gc'));
-  return {gallery,overlay,requests,observers,cells,regenerate:()=>{env.S.rg++;overlay._redraw(true)}};
+  return {gallery,overlay,requests,observers,cells,thumbJobs,regenerate:()=>{env.S.rg++;overlay._redraw(true)}};
 }
 async function runAlbum(){
-  const {gallery,overlay,requests,observers,cells,regenerate}=albumFixture();
+  const {gallery,overlay,requests,observers,cells,thumbJobs,regenerate}=albumFixture();
   const album={path:'/Pictures/Large',name:'Large'},
     files=Array.from({length:5000},(_,n)=>({name:n+'.jpg',size:100,mtime:n,dir:false}));
   gallery.open(album);
@@ -97,7 +98,15 @@ async function runAlbum(){
   assert.equal(gallery.context().list.length,5000);
   observers.at(-1).callback([{isIntersecting:true}]);
   assert.equal(cells().length,42);
-  gallery.close();assert.equal(observers.at(-1).disconnected,true);
+  const oldCell=cells()[0],newCell=cells()[41],thumbObserver=observers.at(-2);
+  thumbObserver.callback([{target:oldCell,isIntersecting:true}]);
+  assert.equal(thumbJobs.length,1);assert.equal(thumbJobs[0].valid(),true);
+  thumbJobs[0].done({u:'thumb-old',d:0});assert.equal(oldCell.children.filter(x=>x.tag==='img').length,1);
+  thumbObserver.callback([{target:oldCell,isIntersecting:false},{target:newCell,isIntersecting:true}]);
+  assert.equal(oldCell.children.filter(x=>x.tag==='img').length,0);assert.equal(thumbJobs[0].valid(),false);
+  thumbJobs[0].done({u:'stale',d:0});assert.equal(oldCell.children.filter(x=>x.tag==='img').length,0);
+  thumbJobs[1].done({u:'thumb-new',d:0});assert.equal(newCell.children.filter(x=>x.tag==='img').length,1);
+  gallery.close();assert.equal(thumbJobs[1].valid(),false);assert.equal(observers.at(-1).disconnected,true);
 
   gallery.open(album);
   assert.equal(cells().length,21,'cached tiles are available before the request resolves');

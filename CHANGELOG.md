@@ -7,6 +7,16 @@
 
 
 
+## 2026-12-01 - Large gallery stability
+
+### Fixed
+
+- Release off-screen gallery thumbnails while retaining scroll position and selection.
+- Limit thumbnail memory use and discard stale thumbnail requests during fast scrolling.
+- Avoid loading full-size originals merely to generate album thumbnails.
+- Clean up crashed or closed WebViews instead of retaining their resources.
+- Reduce repeated album-wide allocations when selecting images.
+
 ## 2026-12-01 - PC Print discovery over Tailscale
 
 ### Added
