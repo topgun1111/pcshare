@@ -7,6 +7,19 @@
 
 
 
+## 2026-12-01 - PC Print discovery over Tailscale
+
+### Added
+
+- Add a PC Print server directly by its LAN or Tailscale IPv4 address.
+- Remember verified printing servers and retry them independently of file sharing.
+
+### Fixed
+
+- Discover PC Print even when SMB or the general device list is offline.
+- Refresh the printer picker automatically as printing servers become reachable.
+- Report why a saved PC Print server is unavailable in the picker and print log.
+
 ## 2026-11-30 - File list scrolling
 
 ### Fixed

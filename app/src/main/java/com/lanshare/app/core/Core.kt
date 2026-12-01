@@ -103,6 +103,7 @@ object Core {
                 try { ImgSearch.startAutoWatch(app) } catch (e: Throwable) { ErrorLog.exception("Image search watcher", e) }   // new pictures are picked up by an automatic incremental scan
                 try { IndexManager.start(app) } catch (e: Throwable) { ErrorLog.exception("Search index startup", e) }   // Universal Search name index: load / build / keep fresh (chapter 16)
             }, "late-init").also { it.isDaemon = true; it.start() }
+            PcPrintDiscovery.start()
             try { WifiPrinters.start(app) } catch (e: Throwable) { ErrorLog.exception("Printer discovery startup", e) }   // finds printers on the Wi-Fi (shown as "Wi-Fi" in the Print picker)
             Log.i(TAG, "running on $port, sharing ${local.root}, device ${Cfg.name}")
         } catch (e: Throwable) {
@@ -124,7 +125,7 @@ object Core {
     }
 
     /** Wi-Fi / hotspot changed: refresh own IPs and sweep the subnet. */
-    fun rescan() { try { discOrNull()?.scanNow() } catch (_: Exception) {}; try { WifiPrinters.refresh() } catch (_: Throwable) {} }
+    fun rescan() { try { discOrNull()?.scanNow() } catch (_: Exception) {}; try { WifiPrinters.refresh() } catch (_: Throwable) {}; PcPrintDiscovery.kick() }
 
     fun stop() { server?.stop(); server = null }
 

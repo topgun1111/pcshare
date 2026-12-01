@@ -378,6 +378,12 @@ object Routes {
             "stat" -> return ex.json(Jobs.ep(ex.q("dev")).stat(vnorm(q["path"] ?: "/")))
             "gdlink" -> return ex.json(JSONObject().put("url", (((Jobs.ep(ex.q("dev")) as? ArcEp)?.base as? GdriveFs) ?: throw BadReq("not a Google Drive place")).link(vnorm(q["path"] ?: "/"))))   // Part 8: "Open in Google Drive"
             "space" -> return ex.json(spaceJson(Jobs.ep(ex.q("dev")).space(vnorm(q["path"] ?: "/"))))
+            "pcprintservers" -> {
+                if (ex.method == "POST") PcPrintDiscovery.add(ex.bodyJson().optString("ip"))
+                else if (ex.method != "GET") throw BadReq("Unsupported method")
+                PcPrintDiscovery.kick(q["scan"] == "1")
+                return ex.json(PcPrintDiscovery.list())
+            }
             "printer" -> return ex.json(Jobs.printerStatus(ex.q("dev"), q["printer"]))
             "pcqueue" -> return ex.json(Jobs.pcQueue(ex.q("dev")))   // print queue screen: current job, waiting jobs, recent jobs of that PC
             "pcscreen" -> return ex.json(Jobs.pcScreen(ex.q("dev"), (q["pos"] ?: "-1").toLongOrNull() ?: -1L))   // PC window mirror: status line + live log
