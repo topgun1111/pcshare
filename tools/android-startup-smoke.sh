@@ -6,14 +6,17 @@ apk_stem=${1:?Expected the APK path without its edition suffix or extension}
 check_startup() (
     set -e
     local apk=$1 package=$2 launch pid crash_log
-    trap 'echo "::error::Android startup check failed for $package ($apk)"; adb logcat -b crash -d || true' ERR
+    trap 'echo "::error::Android startup check failed for $package ($apk)"; timeout 10s adb logcat -b crash -d || true' ERR
 
-    adb install -g "$apk"
+    timeout 90s adb install -g "$apk"
+    # Keep the app in front by granting its first-run special permissions on this emulator.
+    adb shell cmd appops set "$package" MANAGE_EXTERNAL_STORAGE allow
+    adb shell cmd deviceidle whitelist "+$package"
     adb logcat -b crash -c
-    launch=$(adb shell am start -W -a android.intent.action.MAIN \
+    launch=$(timeout 45s adb shell am start -W -a android.intent.action.MAIN \
         -c android.intent.category.LAUNCHER -n "$package/com.lanshare.app.MainActivity")
     printf '%s\n' "$launch"
-    [[ $launch == *"Status: ok"* ]]
+    [[ $launch == *"Status: ok"* && $launch == *"Activity: $package/"* ]]
     pid=$(adb shell pidof "$package")
     [[ -n $pid ]]
 
