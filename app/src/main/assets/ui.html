@@ -2187,7 +2187,9 @@ function renderPeers(){
   else if(cur)mk(cur.name,cur.id,cur.ok===false,cur);
   else mk(S.known[S.dev]||'device',S.dev,true);
   const nOther=S.peers.filter(p=>!isSrv(p)&&p.id!==S.dev).length+(S.dev!=='local'?1:0);
-  if(nOther){const db=E('button','chip');db.append(ic('phone'),E('span','','Devices'),E('small','',String(nOther)));db.onclick=devPicker;box.append(db)}
+  const db=E('button','chip');db.append(ic('phone'),E('span','','Devices'));
+  if(nOther)db.append(E('small','',String(nOther)));
+  db.onclick=devPicker;box.append(db);
   const add=E('button','chip add');add.append(ic('add'),E('span','','IP'));add.onclick=addIp;box.append(add);
   $('#hint').textContent=devsOnly().length?'':'Searching for devices\u2026 tap refresh, or add one by IP in Main menu > Devices'+(S.ips?' \u00b7 This device: '+S.ips:'')}
 let updateDevicePicker=null;
@@ -4541,22 +4543,40 @@ async function sendPickedToPC(paths=selPaths(),onSuccess=null){
   const selected=Array.isArray(paths)?paths.filter(p=>typeof p==='string'&&p.startsWith('/')&&!p.startsWith('/@')):[];
   if(!selected.length)return toast('Select local photos, videos, files or folders first',3000);
   if(pcSendBusy)return toast('Another transfer is already running',3000);
-  let pcs=[];
-  try{pcs=JSON.parse(LSAndroid.pcSendTargets())}catch(e){}
-  if(!pcs.length)return toast('No PC found. Start LANShare Text on Windows, check Wi-Fi, then try again.',5000);
   const pc=await new Promise(resolve=>{
     const sheet=$('#sheet');sheet.textContent='';sheet.style.display='flex';
     const card=E('div','card');card.append(E('div','handle'),E('h3','','Send to PC'));
     card.append(E('p','','Selected files and folders will be stored in Downloads/pcshare on the PC.'));
-    const close=choice=>{sheet.style.display='none';sheet.onclick=null;resolve(choice)};
+    const targets=E('div'),status=E('div','dnote'),cancel=E('button','tbtn','Cancel');
+    status.setAttribute('role','status');
+    let timer,signature='';
+    const started=Date.now();
+    const close=choice=>{clearTimeout(timer);sheet.style.display='none';sheet.onclick=null;resolve(choice)};
     sheet.onclick=e=>{if(e.target===sheet)close(null)};
-    pcs.forEach(p=>{
-      const b=E('button','li'),lead=E('div','lead'),details=E('div','lt');
-      lead.append(ic('pc'));details.append(E('span','',p.name));
-      b.append(lead,details);b.onclick=()=>close(p);card.append(b);
-    });
-    const cancel=E('button','tbtn','Cancel');cancel.onclick=()=>close(null);
-    card.append(cancel);sheet.append(card);
+    cancel.onclick=()=>close(null);
+    card.append(targets,status,cancel);sheet.append(card);
+    const refresh=()=>{
+      if(card.parentNode!==sheet||sheet.style.display==='none'){resolve(null);return}
+      let pcs=[];
+      try{const rows=JSON.parse(LSAndroid.pcSendTargets());if(Array.isArray(rows))pcs=rows}catch(e){}
+      const next=JSON.stringify(pcs);
+      if(next!==signature){
+        const active=targets.contains(document.activeElement)?document.activeElement.dataset.peer:null;
+        const rows=pcs.map(p=>{
+          const b=E('button','li'),lead=E('div','lead'),details=E('div','lt');
+          lead.append(ic('pc'));details.append(E('span','',p.name));
+          b.append(lead,details);b.dataset.peer=p.id;b.onclick=()=>close(p);return b;
+        });
+        targets.replaceChildren(...rows);signature=next;
+        if(active)(rows.find(b=>b.dataset.peer===active)||cancel).focus();
+      }
+      const message=pcs.length?'':Date.now()-started<15000?'Searching for Windows PCs…':
+        'No PC found yet. Make sure the Windows Text service is running and the PC is reachable over Wi-Fi or Tailscale.';
+      status.hidden=!message;
+      if(status.textContent!==message)status.textContent=message;
+      timer=setTimeout(refresh,1200);
+    };
+    refresh();
   });
   if(!pc)return;
   try{
@@ -7099,9 +7119,9 @@ function homeShow(){if(window.RSH_X)RSH_X();
   if(window.LSAndroid&&LSAndroid.openInbox)g2.append(tile('msg','Messages','Send text and links',()=>LSAndroid.openInbox()));
   g2.append(tile('smb','SMB Shares','Network folders',()=>{openSmb()}),tFtp,tCld,tile('sh','Remote shell','Run commands on a PC',()=>openRemoteShell()),
     tile('vault','Vault','Locked files',()=>vaultOpen()));
-  hmDevSub();api('POST','/api/scan',{},4000).catch(()=>{});pollPeers()   // opening the menu = look for devices now
   bd.append(hrow,E('div','sec','Browse'),g1,E('div','sec','Network and tools'),g2);
   o.append(hb,bd);try{hmInk(bd)}catch(e){}
+  hmDevSub();api('POST','/api/scan',{},4000).catch(()=>{});pollPeers()   // opening the menu = look for devices now
   warmWifi();if(window.nlLay)try{nlLay(true)}catch(e){}}
 
 /* ---- side drawer: main menu, devices, quick folders ---- */

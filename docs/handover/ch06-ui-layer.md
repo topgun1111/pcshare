@@ -104,7 +104,7 @@ Native and WebView remain a single hybrid architecture. Foldable phases preserve
 
 ### Devices sheet refresh
 
-The Devices sheet starts a scan and redraws its peer rows on each current polling result. It keeps keyboard focus on the same device when reachability changes and offers Scan again and SMB Shares. Add by IP remains for LANShare peers. Windows file browsing uses SMB Shares with the PC's Tailscale address or hostname. Browser regression checks cover late peer arrival, an empty or failed poll, focus and the SMB shortcut. A real tailnet connection remains a device acceptance check.
+The Devices sheet starts a scan and redraws its peer rows on each current polling result. It keeps keyboard focus on the same device when reachability changes and offers Scan again and SMB Shares. Add by IP remains for LANShare peers. Windows file browsing uses SMB Shares with the PC's Tailscale address or hostname. Browser regression checks cover late peer arrival, an empty or failed poll, focus and the SMB shortcut. A real tailnet connection remains a device acceptance check. Send to PC stays open while the Windows service is being discovered, refreshes its targets, and stops polling when dismissed. The browser fixture simulates a Windows PC answering after the picker opens.
 
 
 ### Large album stability (2026-12-01, preview)

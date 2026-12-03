@@ -119,3 +119,36 @@ function checkDevicesPicker(errors) {
   if(!smb)errors.push('Devices: Windows setup is not reachable');
   sheet.remove();
 }
+
+
+function checkPcSendPicker(errors) {
+  const fail=reason=>errors.push('Send to PC: '+reason);
+  const sheet=document.createElement('div');
+  document.body.append(sheet);
+  const element=(tag,cls,text='')=>{
+    const el=document.createElement(tag);
+    el.className=cls;
+    el.textContent=text;
+    return el;
+  };
+  let pcs=[],timer=null;
+  const bridge={pcSendTargets:()=>JSON.stringify(pcs),sendToPC:()=>{}};
+  const open=new Function('window','LSAndroid','$','E','ic','setTimeout','clearTimeout','toast',
+    document.getElementById('pc-picker-source').textContent+';return sendPickedToPC;')(
+      {LSAndroid:bridge},bridge,()=>sheet,element,()=>element('i',''),
+      fn=>{timer=fn;return fn},fn=>{if(timer===fn)timer=null},fail);
+  open(['/Pictures/photo.jpg']);
+  const status=()=>sheet.querySelector('[role=status]');
+  if(sheet.style.display!=='flex'||!status()?.textContent.includes('Searching'))
+    fail('an empty first response closes the picker');
+  pcs=[{id:'pc:late',name:'Windows PC'}];
+  timer?.();
+  const row=sheet.querySelector('[data-peer="pc:late"]');
+  if(!row?.textContent.includes('Windows PC')||!status()?.hidden)fail('a late Windows PC is missing');
+  row?.focus();
+  timer?.();
+  if(document.activeElement!==row)fail('an unchanged result loses focus');
+  Array.from(sheet.querySelectorAll('button')).find(b=>b.textContent==='Cancel')?.click();
+  if(timer!==null||sheet.style.display!=='none')fail('closing the picker leaves discovery polling');
+  sheet.remove();
+}

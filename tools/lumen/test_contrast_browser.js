@@ -80,6 +80,7 @@ if (scheme === 'light') {
   checkMotion(errors);
   checkAccessibleNavigation(errors);
   checkDevicesPicker(errors);
+  checkPcSendPicker(errors);
   checkSegments(errors);
 }
 output.textContent = errors.length ? JSON.stringify(errors.slice(0,50)) : 'PASS';

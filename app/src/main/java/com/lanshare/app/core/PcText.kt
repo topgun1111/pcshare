@@ -30,9 +30,10 @@ object PcText {
     private class Pc(val id: String, val ip: String, val port: Int, val name: String, val seen: Long)
     private val pcs = ConcurrentHashMap<String, Pc>()
     private val helloAt = ConcurrentHashMap<String, Long>()
-    private val busy = AtomicBoolean(false)
+    private var busy = false
+    private var fullScanPending = false
     private val listening = AtomicBoolean(false)
-    @Volatile private var lastScan = 0L
+    private var lastFullScan = -30_000L
 
     private fun peerOf(p: Pc) = Peer(PREFIX + p.id, p.ip, p.port, p.name + " (PC)", p.seen, listOf(p.ip), true)
 
@@ -140,11 +141,34 @@ object PcText {
         requestScan(knownOnly = false)
     }
 
+    @Synchronized
     private fun requestScan(knownOnly: Boolean) {
         val now = SystemClock.elapsedRealtime()
-        if ((lastScan != 0L && now - lastScan < 30_000) || !busy.compareAndSet(false, true)) return
-        if (!knownOnly) lastScan = now
-        Thread { try { scan(knownOnly) } catch (_: Throwable) {} finally { busy.set(false) } }.also { it.isDaemon = true }.start()
+        if (now - lastFullScan < 30_000L) return
+        if (busy) {
+            if (!knownOnly) fullScanPending = true
+            return
+        }
+        busy = true
+        if (!knownOnly) lastFullScan = now
+        Thread({
+            try {
+                scan(knownOnly)
+            } catch (e: Exception) {
+                ErrorLog.exception("Windows device discovery", e)
+            } finally {
+                finishScan()
+            }
+        }, "pc-text-discovery").also { it.isDaemon = true; it.start() }
+    }
+
+    @Synchronized
+    private fun finishScan() {
+        busy = false
+        if (fullScanPending) {
+            fullScanPending = false
+            requestScan(knownOnly = false)
+        }
     }
 
     private fun scan(knownOnly: Boolean) {

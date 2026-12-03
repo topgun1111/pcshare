@@ -38,6 +38,7 @@ class Discovery(val port: Int) {
     private val out = DatagramSocket().also { it.broadcast = true }
     private val wake = Semaphore(0)
     private val sweepBusy = AtomicBoolean(false)
+    private val rescanBusy = AtomicBoolean(false)
     private val replied = ConcurrentHashMap<String, Long>()
     private val pool = daemonPool(48)
     private val probePool = daemonPool(8)   // own pool: live checks must never queue behind a subnet scan
@@ -358,9 +359,19 @@ class Discovery(val port: Int) {
     }
 
     fun scanNow() {
-        announce()
-        Thread { try { sweep() } catch (_: Exception) {} }.also { it.isDaemon = true }.start()
-        wake.release()
+        if (!rescanBusy.compareAndSet(false, true)) return
+        Thread({
+            try {
+                refreshIfaces()
+                wake.release()
+                announce()
+                sweep()
+            } catch (e: Exception) {
+                ErrorLog.exception("Device discovery: rescan", e)
+            } finally {
+                rescanBusy.set(false)
+            }
+        }, "disc-rescan").also { it.isDaemon = true; it.start() }
     }
 
     // ---- keep known peers alive / fix their address

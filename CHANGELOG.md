@@ -7,6 +7,14 @@
 
 
 
+## 2026-12-03 - Device discovery
+
+### Fixed
+
+- Rescans use the current Wi-Fi and Tailscale addresses after a network change.
+- The file browser keeps Devices available when the list is empty, so you can scan again.
+- Send to PC shows Windows PCs as they are discovered, even when they respond after the picker opens.
+
 ## 2026-12-01 - Large gallery stability
 
 ### Fixed
