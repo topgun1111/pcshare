@@ -15,8 +15,8 @@ permissions:
 
 concurrency:
   # Both channels install over the same packages and use the same minute-based versionCode.
-  group: publish-android-release
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('android-release-check-{0}', github.event.pull_request.number) || 'publish-android-release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Job 1: version + shared versionCode (one value for both editions)
