@@ -2,6 +2,11 @@ name: Build APK
 on:
   push:
     branches: [main, master, work/lumen-preview]
+  pull_request:
+    branches: [work/lumen-preview]
+    paths:
+      - .github/workflows/build-apk.yml
+      - tools/android-startup-smoke.sh
   workflow_dispatch:
 
 permissions:
@@ -16,7 +21,7 @@ concurrency:
 jobs:
   # Job 1: version + shared versionCode (one value for both editions)
   prep:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/work/lumen-preview'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/work/lumen-preview'
     runs-on: ubuntu-latest
     outputs:
       ver: ${{ steps.ver.outputs.ver }}
@@ -65,6 +70,7 @@ jobs:
 
       # Secret keystore only when ALL four secrets exist; otherwise the build signs with app/lanshare.jks
       - name: İmza hazırlığı
+        if: github.event_name != 'pull_request'
         env:
           KS: ${{ secrets.KEYSTORE_B64 || secrets.KEYSTORE_FILE }}
           KP: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -113,9 +119,9 @@ jobs:
           APP_VERSION: ${{ needs.prep.outputs.ver }}
           TAG: ${{ needs.prep.outputs.tag }}
           VERSION_CODE: ${{ needs.prep.outputs.code }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.KEY_PASSWORD || '' }}
         run: |
           mkdir -p apks
           for EDITION in full lite; do
@@ -153,7 +159,27 @@ jobs:
             echo "- $EDITION: $(( $(stat -c %s "apks/$OUT") / 1048576 )) MB ($OUT)" >> "$GITHUB_STEP_SUMMARY"
           done
 
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and launch Main and Lite on Android 17
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          SMOKE_APK_STEM: apks/LANShare-${{ needs.prep.outputs.tag }}
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/android-startup-smoke.sh "$SMOKE_APK_STEM"
+
       - name: Generate and verify partial APK updates
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prep.outputs.tag }}
@@ -193,6 +219,7 @@ jobs:
       # Release notes = TOP "## " section of CHANGELOG.md (shown by the app's update dialog before the download button).
       # Same text as the previous release (nobody added a new section) or no bullets = "not listed", never old notes twice.
       - name: Release notes
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -211,6 +238,7 @@ jobs:
           ls -l apks
 
       - uses: softprops/action-gh-release@v2
+        if: github.event_name != 'pull_request'
         with:
           body_path: release-notes.md
           draft: true   # invisible to the app until BOTH APKs are attached (published by the next step)
@@ -224,6 +252,7 @@ jobs:
             apks/LANShare-${{ needs.prep.outputs.tag }}-lite.apk
 
       - name: Attach verified delta patches
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prep.outputs.tag }}
@@ -235,6 +264,7 @@ jobs:
           fi
 
       - name: Publish release (both APKs attached)
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prep.outputs.tag }}
@@ -251,7 +281,7 @@ jobs:
   # Cleanup deletes run logs and any leftover artifacts older than 7 days
   cleanup:
     needs: [prep, build]
-    if: always() && needs.prep.outputs.preview == 'false'
+    if: always() && github.event_name != 'pull_request' && needs.prep.outputs.preview == 'false'
     runs-on: ubuntu-latest
     steps:
       - name: Delete logs and artifacts older than 7 days
