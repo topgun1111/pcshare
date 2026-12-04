@@ -1,6 +1,7 @@
 package com.lanshare.app.core
 
 import com.lanshare.app.core.vault.VaultNode
+import com.lanshare.app.core.vault.VaultProgress
 import com.lanshare.app.core.vault.VaultReader
 import com.lanshare.app.core.vault.VaultSession
 import com.lanshare.app.core.vault.VaultStore
@@ -116,7 +117,11 @@ class VaultFs : Endpoint {
         return VaultSource(s.open(n.id))
     }
 
-    override fun write(v: String, input: InputStream, size: Long, cb: ((Int) -> Unit)?) {
+    override fun write(v: String, input: InputStream, size: Long, cb: ((Int) -> Unit)?) =
+        writeWithProgress(v, input, size, cb)
+
+    fun writeWithProgress(v: String, input: InputStream, size: Long, cb: ((Int) -> Unit)?,
+                          progress: VaultProgress = { _, _ -> }) {
         val s = st()
         if (size < 0) throw BadReq("missing size")
         val name = vbase(v); checkName(name)
@@ -136,8 +141,8 @@ class VaultFs : Endpoint {
             }
         }
         val src = srcHint.get()?.let { java.io.File(it) }?.takeIf { it.isFile }
-        val (nn, sha) = s.addStream(counted, parent, name, src?.lastModified()?.takeIf { it > 0 } ?: System.currentTimeMillis(), mimeFor(name), src?.absolutePath ?: "")   // the old file (if any) still exists: the new one gets a temporary "name (2)"
-        if (nn.size != size || !s.verify(nn.id, nn.size, sha)) { s.delete(nn.id); throw IOException("verification failed") }   // "Move in" deletes the original right after this returns: re-read the vault copy (every tag + hash) first
+        val (nn, sha) = s.addStream(counted, parent, name, src?.lastModified()?.takeIf { it > 0 } ?: System.currentTimeMillis(), mimeFor(name), src?.absolutePath ?: "", progress)   // the old file (if any) still exists: the new one gets a temporary "name (2)"
+        s.verifyAdded(nn, size, sha, progress)   // "Move in" deletes the original right after this returns: re-read the vault copy (every tag + hash) first
         if (old != null) { s.delete(old.id); s.rename(nn.id, name) }
     }
 

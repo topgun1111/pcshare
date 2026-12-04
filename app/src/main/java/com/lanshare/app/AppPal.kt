@@ -11,6 +11,7 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.AbsListView
 import android.widget.ArrayAdapter
@@ -139,17 +140,19 @@ object AppPal {
             val secure = prepareDialogWindow(d.window, c)
             val fill = LumenGlass.dialogFill(d.window, c, secure)
             d.window?.setBackgroundDrawable(LumenGlass.panel(c, fill, 32f, false))
-            if (act != null) fit(d, act, kind != null || !detailRows.isNullOrEmpty() || !diagnostic.isNullOrEmpty())   // 360 dp simple / 560 dp rich, always constrained to the current window
+            val rich = kind != null || !detailRows.isNullOrEmpty() || !diagnostic.isNullOrEmpty()
+            if (act != null) fit(d, act, rich)
             d.setOnShowListener {
                 Lm.track(d)
-                if (act != null) trackFold(d, act, kind != null || !detailRows.isNullOrEmpty() || !diagnostic.isNullOrEmpty())
                 try {
                     for (b in intArrayOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) d.getButton(b)?.setTextColor(p.ac)
                     d.findViewById<android.widget.TextView>(android.R.id.message)?.setTextColor(Lumen.of(c).inkMut)
                     val t = c.resources.getIdentifier("alertTitle", "id", "android")
                     if (t != 0) d.findViewById<android.widget.TextView>(t)?.let { it.setTextColor(p.fg); NlA11y.heading(it) }
                 } catch (_: Throwable) { }
-                Lm.restyle(d, c, Lm.Opts(kind, detailRows, if (secure) null else diagnostic, fill))   // Lumen Part 8: filled / tonal buttons, stacked on phones, hero tile, scrim, scale-in
+                val fitActions = Lm.restyle(d, c, Lm.Opts(kind, detailRows, if (secure) null else diagnostic, fill))
+                if (act != null) trackFold(d, act, rich, fitActions)
+                else fitActions(c.resources.configuration.screenWidthDp < 600)
             }
             return d
         }
@@ -161,51 +164,66 @@ object AppPal {
         return null
     }
 
-    /** Size (px) of the window the dialog lives in right now. Foldables: the value changes when the phone is folded / unfolded. */
-    private fun winSize(a: Activity): Pair<Int, Int> = try {
-        if (Build.VERSION.SDK_INT >= 30) a.windowManager.currentWindowMetrics.bounds.let { it.width() to it.height() }
-        else a.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
-    } catch (_: Throwable) { a.resources.displayMetrics.let { it.widthPixels to it.heightPixels } }
-
-    /**
-     * Sizes the dialog window from the CURRENT app window: simple notices cap at 360 dp, rich notices at 560 dp, and either stays within 90 %
-     * of the available width. Re-fit after fold / unfold so the dialog never remains sized for the previous display state.
-     */
-    private fun fit(d: AlertDialog, a: Activity, rich: Boolean) {
-        val w = d.window ?: return
-        val (sw, _) = winSize(a)
-        if (sw <= 0) return
-        val density = a.resources.displayMetrics.density
-        val cap = (if (rich) 560f else 360f) * density
-        val target = minOf(cap.toInt(), (sw * 0.9f).toInt())
-        val lp = w.attributes
-        if (lp.width != target) w.setLayout(target, lp.height)
+    /** The laid-out host and its configuration can reach the new display before WindowMetrics does. */
+    private fun availableWidth(a: Activity): Int {
+        val metrics = a.resources.displayMetrics
+        val configured = (a.resources.configuration.screenWidthDp * metrics.density).toInt()
+        val bounds = if (Build.VERSION.SDK_INT >= 30) runCatching {
+            val current = a.windowManager.currentWindowMetrics
+            val insets = current.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            current.bounds.width() - insets.left - insets.right
+        }.getOrDefault(0) else metrics.widthPixels
+        val content = a.findViewById<View>(android.R.id.content)?.width ?: 0
+        return listOf(content, a.window.decorView.width, configured, bounds)
+            .filter { it > 0 }.minOrNull() ?: metrics.widthPixels
     }
 
-    /** The activity handles fold / unfold itself (configChanges), so a showing dialog is told to re-fit; the fold animation takes a moment, hence the repeats. */
-    private fun trackFold(d: AlertDialog, a: Activity, rich: Boolean) {
-        val h = d.window?.decorView ?: return
+    /** Fit rich and simple dialogs to the current usable width, including during a fold. */
+    private fun fit(d: AlertDialog, a: Activity, rich: Boolean): Boolean {
+        val sw = availableWidth(a)
+        val density = a.resources.displayMetrics.density
+        val w = d.window
+        if (w != null && sw > 0) {
+            val cap = ((if (rich) 560f else 360f) * density).toInt()
+            val target = minOf(cap, (sw * 0.9f).toInt()).coerceAtLeast(1)
+            val lp = w.attributes
+            if (lp.width != target) w.setLayout(target, lp.height)
+        }
+        return sw < 600f * density
+    }
+
+    /** Observe the host and recheck during the display handoff, when layout and metrics may temporarily disagree. */
+    private fun trackFold(d: AlertDialog, a: Activity, rich: Boolean, fitActions: (Boolean) -> Unit) {
+        val dialogView = d.window?.decorView ?: return
         val host = a.window.decorView
-        val refit = Runnable { if (d.isShowing && !a.isDestroyed) fit(d, a, rich) }
-        fun queue() { h.removeCallbacks(refit); h.postDelayed(refit, 80L) }
-        val layout = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or2, ob ->
-            if (r - l != or2 - ol || b - t != ob - ot) queue()
+        val refit = Runnable { if (d.isShowing && !a.isDestroyed) fitActions(fit(d, a, rich)) }
+        fun settle() {
+            dialogView.removeCallbacks(refit)
+            dialogView.post(refit)
+            dialogView.postDelayed(refit, 120L)
+            dialogView.postDelayed(refit, 400L)
+        }
+        val layout = View.OnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) settle()
         }
         val cb = object : ComponentCallbacks {
-            override fun onConfigurationChanged(n: Configuration) { queue() }
+            override fun onConfigurationChanged(n: Configuration) { settle() }
             override fun onLowMemory() {}
         }
-        try { a.registerComponentCallbacks(cb) } catch (_: Throwable) { return }
+        val registered = runCatching { a.registerComponentCallbacks(cb) }.isSuccess
         host.addOnLayoutChangeListener(layout)
-        h.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        dialogView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
-                h.removeCallbacks(refit)
+                dialogView.removeCallbacks(refit)
                 host.removeOnLayoutChangeListener(layout)
-                try { a.unregisterComponentCallbacks(cb) } catch (_: Throwable) {}
-                h.removeOnAttachStateChangeListener(this)
+                if (registered) runCatching { a.unregisterComponentCallbacks(cb) }
+                dialogView.removeOnAttachStateChangeListener(this)
             }
         })
-        fit(d, a, rich)
+        refit.run()
+        settle()
     }
 }

@@ -9,6 +9,9 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.format.DateUtils
+import android.text.format.Formatter
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.Gravity
@@ -20,6 +23,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.IntentCompat
 import com.lanshare.app.core.vault.VaultGuard
+import com.lanshare.app.core.vault.VaultPhase
+import com.lanshare.app.core.vault.VaultProgress
+import com.lanshare.app.core.vault.readVaultBytes
 import com.lanshare.app.core.vault.VaultIntents
 import com.lanshare.app.core.vault.VaultNode
 import com.lanshare.app.core.vault.VaultSession
@@ -33,6 +39,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.CancellationException
 
 /**
  * Adds things from OTHER apps to the vault, in every way Android offers:
@@ -74,7 +81,7 @@ class VaultImportActivity : Activity() {
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }; root.addView(bar, LinearLayout.LayoutParams(-1, -2))
         detail = text("", LumenTypography.BODY_S, lm.inkMut).apply { setPadding(0, dp(12), 0, dp(12)) }
         root.addView(ScrollView(this).apply { addView(detail) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        action = btn(vt("Cancel")) { if (running) { cancel = true; action.isEnabled = false } else finish() }; root.addView(action)
+        action = btn(vt("Cancel")) { if (running) { cancel = true; action.text = vt("Cancelling…"); action.isEnabled = false } else finish() }; root.addView(action)
         setContentView(root)
     }
 
@@ -171,6 +178,7 @@ class VaultImportActivity : Activity() {
         status.text = vt("Adding...")
         action.text = vt("Cancel"); action.isEnabled = true
         val t = Tally()
+        importStartedAt = SystemClock.elapsedRealtime()
         exec.execute {
             try {
                 val parent = destination()
@@ -178,17 +186,64 @@ class VaultImportActivity : Activity() {
                     if (cancel) break
                     try { if (item.tree) addTree(t, item.uri, parent, move) else addOne(t, item.uri, parent, meta(item.uri), origOf(item.uri), move) }
                     catch (e: Locked) { throw e }
+                    catch (e: CancellationException) { throw e }
                     catch (e: Exception) { t.fail++; if (t.problems.size < 8) t.problems.add(meta(item.uri).name + " (" + (e.message ?: e.javaClass.simpleName) + ")") }
                     tick(t)
                 }
                 if (sharedText != null && !cancel) addText(t, sharedText, subject, parent)
             } catch (e: Locked) { t.locked = true }
+            catch (_: CancellationException) { }
             catch (e: Exception) { t.fail++; t.problems.add(e.message ?: e.javaClass.simpleName) }
             ui.post { finishUi(t, move) }
         }
     }
 
-    private fun tick(t: Tally) = ui.post { status.text = vf("Added: %s", t.ok + t.same) + (if (t.fail > 0) "  " + vf("Problems: %s", t.fail) else "") }
+    private var importStartedAt = 0L
+
+    private fun tick(t: Tally) {
+        val summary = vf("Added: %s", t.ok + t.same) + "  " + vf("Problems: %s", t.fail)
+        ui.post { status.text = summary }
+    }
+
+    private fun fileProgress(t: Tally, m: Meta, st: VaultStore): VaultProgress {
+        val summary = vf("Added: %s", t.ok + t.same) + "  " + vf("Problems: %s", t.fail)
+        var current: VaultPhase? = null
+        var started = 0L
+        var posted = 0L
+        return progress@{ phase, bytes ->
+            if (cancel) throw CancellationException()
+            check(VaultSession.store === st && st.isOpen) { "vault locked" }
+            val now = SystemClock.elapsedRealtime()
+            if (phase != current) {
+                current = phase
+                started = now
+            } else if (now - posted < 250) return@progress
+            posted = now
+            val streaming = phase != VaultPhase.REMOVE_ORIGINAL
+            val knownSize = streaming && m.size > 0
+            val elapsed = now - started
+            val speed = if (streaming && elapsed >= 1000) bytes * 1000.0 / elapsed else 0.0
+            ui.post {
+                if (!running || isDestroyed) return@post
+                bar.isIndeterminate = streaming && !knownSize
+                val pct = if (knownSize) (bytes * 100.0 / m.size).toInt().coerceIn(0, 100) else 0
+                bar.progress = if (streaming) pct else 100
+                status.text = vt(phase.label)
+                detail.text = buildString {
+                    append(m.name).append("\n").append(summary)
+                    if (streaming) {
+                        append("\n").append(Formatter.formatFileSize(this@VaultImportActivity, bytes))
+                        if (knownSize) append(" / ").append(Formatter.formatFileSize(this@VaultImportActivity, m.size)).append(" · ").append(pct).append('%')
+                        if (speed > 0) append(" · ").append(Formatter.formatFileSize(this@VaultImportActivity, speed.toLong())).append("/s")
+                        if (speed > 0 && knownSize && bytes < m.size) {
+                            append("\n").append(vf("Time left for this step: %s", DateUtils.formatElapsedTime(kotlin.math.ceil((m.size - bytes) / speed).toLong())))
+                        }
+                    }
+                    append("\n").append(vf("Elapsed: %s", DateUtils.formatElapsedTime((now - importStartedAt) / 1000)))
+                }
+            }
+        }
+    }
 
     private fun store(): VaultStore = VaultSession.store?.takeIf { it.isOpen } ?: throw Locked()
 
@@ -238,29 +293,39 @@ class VaultImportActivity : Activity() {
         }.takeIf { it.isNotEmpty() && !VaultGuard.isVaultName(it) } ?: ""
     } catch (_: Exception) { "" }
 
-    private fun sha(i: InputStream): ByteArray {
-        val md = MessageDigest.getInstance("SHA-256"); val b = ByteArray(64 * 1024)
-        while (true) { val r = i.read(b); if (r < 0) break; md.update(b, 0, r) }
+    private fun sha(i: InputStream, progress: (Long) -> Unit): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        readVaultBytes(i, progress) { buffer, count -> md.update(buffer, 0, count) }
         return md.digest()
     }
 
-    private fun sameAsSource(st: VaultStore, n: VaultNode, uri: Uri): Boolean {
+    private fun sameAsSource(st: VaultStore, n: VaultNode, uri: Uri, progress: VaultProgress): Boolean {
         return try {
-            val a = (contentResolver.openInputStream(uri) ?: return false).use { sha(it) }
-            MessageDigest.isEqual(a, st.open(n.id).use { sha(it) })
-        } catch (e: IllegalStateException) { throw Locked() } catch (_: Exception) { false }
+            val a = (contentResolver.openInputStream(uri) ?: return false).use { sha(it) { count -> progress(VaultPhase.CHECK_SOURCE, count) } }
+            MessageDigest.isEqual(a, st.open(n.id).use { sha(it) { count -> progress(VaultPhase.CHECK_EXISTING, count) } })
+        } catch (e: CancellationException) { throw e }
+        catch (_: IllegalStateException) { throw Locked() }
+        catch (_: Exception) { false }
     }
 
     private fun addOne(t: Tally, uri: Uri, parent: String?, m: Meta, orig: String, move: Boolean) {
         val st = store()
+        val progress = fileProgress(t, m, st)
         try {
             val have = if (m.size >= 0) synchronized(st) { st.list(parent).firstOrNull { !it.dir && it.name == m.name && it.size == m.size } } else null
-            if (have != null && sameAsSource(st, have, uri)) { t.same++; dropOriginal(t, uri, move); return }          // already there (repeat of an earlier import)
-            val (n, sha) = (contentResolver.openInputStream(uri) ?: throw IOException("cannot open")).use { st.addStream(it, parent, m.name, m.mtime, m.mime, orig) }
-            if ((m.size > 0 && n.size != m.size) || !st.verify(n.id, n.size, sha)) { st.delete(n.id); throw IOException("verification failed") }
-            t.ok++
+            if (have != null && sameAsSource(st, have, uri, progress)) {
+                t.same++
+            } else {
+                progress(VaultPhase.ENCRYPT, 0)
+                val (n, sha) = (contentResolver.openInputStream(uri) ?: throw IOException("cannot open")).use {
+                    st.addStream(it, parent, m.name, m.mtime, m.mime, orig, progress)
+                }
+                st.verifyAdded(n, if (m.size > 0) m.size else n.size, sha, progress)
+                t.ok++
+            }
+            if (move) progress(VaultPhase.REMOVE_ORIGINAL, 0)
             dropOriginal(t, uri, move)
-        } catch (e: IllegalStateException) { throw Locked() }        // the vault locked meanwhile (auto-lock): stop, nothing half-done stays
+        } catch (_: IllegalStateException) { throw Locked() }
     }
 
     /** Only reached after the vault copy was verified. Not every provider lets us delete: then the original stays and is counted. */
@@ -275,8 +340,10 @@ class VaultImportActivity : Activity() {
         val name = safeName((subject?.takeIf { it.isNotBlank() }?.take(60) ?: "Shared text") + " " + stamp) + ".txt"
         try {
             val bytes = txt.toByteArray(Charsets.UTF_8)
-            val (n, sha) = st.addStream(ByteArrayInputStream(bytes), parent, name, System.currentTimeMillis(), "text/plain")
-            if (n.size != bytes.size.toLong() || !st.verify(n.id, n.size, sha)) { st.delete(n.id); throw IOException("verification failed") }
+            val m = Meta(name, bytes.size.toLong(), System.currentTimeMillis(), "text/plain")
+            val progress = fileProgress(t, m, st)
+            val (n, sha) = st.addStream(ByteArrayInputStream(bytes), parent, name, m.mtime, m.mime, progress = progress)
+            st.verifyAdded(n, m.size, sha, progress)
             t.ok++
         } catch (e: IllegalStateException) { throw Locked() }
     }
@@ -319,6 +386,7 @@ class VaultImportActivity : Activity() {
                     if (walk(t, tree, k.id, dn.id, move)) { if (move) emptyDirDelete(tree, k.id, u) } else complete = false
                 } else addOne(t, u, vparent, Meta(k.name, k.size, if (k.mtime > 0) k.mtime else System.currentTimeMillis(), k.mime), origOf(u), move)
             } catch (e: Locked) { throw e }
+            catch (e: CancellationException) { throw e }
             catch (e: Exception) { complete = false; t.fail++; if (t.problems.size < 8) t.problems.add(k.name + " (" + (e.message ?: e.javaClass.simpleName) + ")") }
             tick(t)
         }
@@ -333,7 +401,8 @@ class VaultImportActivity : Activity() {
     private fun finishUi(t: Tally, move: Boolean) {
         running = false
         VaultMode.dirty = true                                  // the file manager re-lists the vault when it comes back
-        bar.isIndeterminate = false; bar.progress = 100
+        bar.isIndeterminate = false
+        if (t.fail == 0 && !cancel && !t.locked) bar.progress = 100
         val sb = StringBuilder()
         sb.append(vf("%s item(s) added to the vault", t.ok))
         if (t.same > 0) sb.append("\n").append(vf("%s already in the vault", t.same))
@@ -341,7 +410,7 @@ class VaultImportActivity : Activity() {
         if (move && t.kept > 0) sb.append("\n").append(vf("%s original(s) could not be deleted by the other app", t.kept))
         if (t.locked) sb.append("\n").append(vt("Vault locked. The rest was not added."))
         else if (cancel) sb.append("\n").append(vt("Stopped."))
-        status.text = if (t.fail == 0 && !t.locked && !cancel) vt("Done") else vt("Finished with problems")
+        status.text = if (cancel) vt("Stopped.") else if (t.fail == 0 && !t.locked) vt("Done") else vt("Finished with problems")
         detail.text = sb.toString() + (if (t.problems.isEmpty()) "" else "\n\n" + t.problems.joinToString("\n"))
         action.text = vt("Done"); LumenButtons.apply(action, LumenButtons.Role.PRIMARY); action.isEnabled = true
     }

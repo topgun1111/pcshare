@@ -7,13 +7,14 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 
 /**
  * Encrypted vault in "<volume>/.lsv". Self-describing: any install can open it with the password (KEK = scrypt(password); the Keystore is never involved).
  * MK (random, never changes) is wrapped under the KEK, so a password change only rewrites the header. Single vault per volume.
  * Thread-safe (coarse lock). Pure JVM.
  */
-class VaultStore private constructor(val root: File, private var mk: ByteArray?, private var header: VaultHeader) {
+class VaultStore private constructor(val root: File, @Volatile private var mk: ByteArray?, private var header: VaultHeader) {
     private var kData: ByteArray? = VaultCrypto.hkdf(mk!!, "lsv-data")
     private var index: VaultIndex? = VaultIndex(root, VaultCrypto.hkdf(mk!!, "lsv-index")).also { it.load() }
 
@@ -96,7 +97,7 @@ class VaultStore private constructor(val root: File, private var mk: ByteArray?,
 
         private fun secureDelete(f: File) {
             try { if (f.length() in 1..SMALL_WIPE) java.io.RandomAccessFile(f, "rw").use { r -> val b = ByteArray(8192); var left = r.length(); while (left > 0) { java.security.SecureRandom().nextBytes(b); val c = minOf(left, b.size.toLong()).toInt(); r.write(b, 0, c); left -= c }; r.fd.sync() } } catch (_: IOException) {}
-            f.delete()
+            if (!f.delete() && f.exists()) throw IOException("could not remove original")
         }
     }
 
@@ -232,17 +233,23 @@ class VaultStore private constructor(val root: File, private var mk: ByteArray?,
 
     // ---------- data ----------
     /** Encrypts [input] into a new vault file. Returns the node and the SHA-256 of the plaintext as written. */
-    @Synchronized fun addStream(input: InputStream, parent: String?, name: String, mtime: Long = System.currentTimeMillis(), mime: String = "", orig: String = ""): Pair<VaultNode, ByteArray> {
+    @Synchronized fun addStream(input: InputStream, parent: String?, name: String, mtime: Long = System.currentTimeMillis(), mime: String = "", orig: String = "",
+                                progress: VaultProgress = { _, _ -> }): Pair<VaultNode, ByteArray> {
         parent?.let { require(idx()[it]?.dir == true) { "parent is not a folder" } }
         val id = VaultCrypto.rand(16); val hex = VaultFormat.hex(id); val bf = VaultFormat.blobFile(root, hex)
         bf.parentFile!!.mkdirs()
         val key = fileKey(id); val md = MessageDigest.getInstance("SHA-256")
         try {
-            val w = VaultWriter(FileOutputStream(bf), id, key)
-            val buf = ByteArray(64 * 1024)
-            while (true) { val r = input.read(buf); if (r < 0) break; w.write(buf, 0, r); md.update(buf, 0, r) }
-            w.close()
-            val n = VaultNode(hex, parent, uniqueName(parent, name), false, w.total, mtime, mime, orig)
+            val size = FileOutputStream(bf).use { out ->
+                val writer = VaultWriter(out, id, key)
+                readVaultBytes(input, { progress(VaultPhase.ENCRYPT, it) }) { buffer, count ->
+                    writer.write(buffer, 0, count)
+                    md.update(buffer, 0, count)
+                }
+                writer.close()
+                writer.total
+            }
+            val n = VaultNode(hex, parent, uniqueName(parent, name), false, size, mtime, mime, orig)
             idx().commit(listOf(VaultIndex.Op.Put(n)))
             return n to md.digest()
         } catch (e: Throwable) { bf.delete(); throw e } finally { VaultCrypto.wipe(key) }
@@ -262,54 +269,90 @@ class VaultStore private constructor(val root: File, private var mk: ByteArray?,
     }
 
     /** Re-reads the blob, checks every GCM tag and compares length + SHA-256 with what was written. */
-    @Synchronized fun verify(id: String, size: Long, sha256: ByteArray): Boolean = try {
-        val md = MessageDigest.getInstance("SHA-256"); var total = 0L
-        open(id).use { r -> val b = ByteArray(64 * 1024); while (true) { val c = r.read(b); if (c < 0) break; md.update(b, 0, c); total += c } }
+    @Synchronized fun verify(id: String, size: Long, sha256: ByteArray, progress: VaultProgress = { _, _ -> }): Boolean = try {
+        val md = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        open(id).use { input ->
+            readVaultBytes(input, { total = it; progress(VaultPhase.VERIFY_VAULT, it) }) { buffer, count -> md.update(buffer, 0, count) }
+        }
         total == size && MessageDigest.isEqual(md.digest(), sha256)
-    } catch (e: Exception) { false }
+    } catch (e: CancellationException) { throw e } catch (e: IllegalStateException) { throw e } catch (_: Exception) { false }
 
-    /**
-     * Encrypts [src] into the vault; with [removeOriginal]: verify (tags + hash) -> single-pass overwrite (<=16 MiB, best effort on flash) -> delete -> [onOriginalRemoved].
-     * If verification fails the vault copy is dropped and the original is left untouched.
-     */
-    fun lockFile(src: File, parent: String?, removeOriginal: Boolean = true): VaultNode {
+    /** Verify a new file before a caller moves or removes the source. */
+    fun verifyAdded(node: VaultNode, size: Long, sha256: ByteArray, progress: VaultProgress = { _, _ -> }) {
+        try {
+            if (node.size != size || !verify(node.id, size, sha256, progress)) throw IOException("verification failed")
+        } catch (e: Exception) {
+            synchronized(this) { if (isOpen) delete(node.id) }
+            throw e
+        }
+    }
+
+    /** Encrypt and verify before touching the original. A failed removal leaves the verified vault copy in place. */
+    fun lockFile(src: File, parent: String?, removeOriginal: Boolean = true, progress: VaultProgress = { _, _ -> }): VaultNode {
         if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
-        val (n, sha) = src.inputStream().use { addStream(it, parent, src.name, src.lastModified(), "", src.absolutePath) }
-        if (!verify(n.id, n.size, sha) || n.size != src.length()) { delete(n.id); throw IOException("verification failed") }
-        if (removeOriginal) { secureDelete(src); onOriginalRemoved?.invoke(src) }
+        val (n, sha) = src.inputStream().use { addStream(it, parent, src.name, src.lastModified(), "", src.absolutePath, progress) }
+        verifyAdded(n, src.length(), sha, progress)
+        if (removeOriginal) removeLockedSource(src, progress)
         return n
     }
 
-    /** Recursive and resumable: folders are merged by name, files already present (same name+size) are skipped. [cancel] is polled between files. */
-    fun lockFolder(src: File, parent: String?, removeOriginal: Boolean = true, cancel: () -> Boolean = { false }, progress: (File) -> Unit = {}): VaultNode {
+    private fun removeLockedSource(src: File, progress: VaultProgress) {
+        progress(VaultPhase.REMOVE_ORIGINAL, 0)
+        secureDelete(src)
+        onOriginalRemoved?.invoke(src)
+    }
+
+    /** Reuse matching folders and verify any existing file before removing its source. */
+    fun lockFolder(
+        src: File, parent: String?, removeOriginal: Boolean = true,
+        cancel: () -> Boolean = { false }, progress: (File) -> Unit = {},
+        bytes: VaultProgress = { _, _ -> }, onComplete: () -> Unit = {},
+        onFailure: (Exception) -> Unit = { throw it }
+    ): VaultNode {
         if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
+        val children = src.listFiles()?.sortedBy { it.name } ?: throw IOException("cannot list source folder")
         val dir = synchronized(this) {
             val e = list(parent).firstOrNull { it.dir && it.name == src.name }
             if (e == null) mkdir(parent, src.name, src.absolutePath) else { if (e.orig.isEmpty()) setOrig(e.id, src.absolutePath); e }
         }
-        for (c in src.listFiles()?.sortedBy { it.name } ?: emptyList()) {
+        for (c in children) {
             if (cancel()) break
-            if (isSymbolicLink(c)) continue // leave links untouched; never follow a link outside the selected tree
-            if (c.isDirectory) { lockFolder(c, dir.id, removeOriginal, cancel, progress); continue }
-            progress(c)
-            val have = synchronized(this) { list(dir.id).firstOrNull { !it.dir && it.name == c.name && it.size == c.length() } }
-            if (have != null && sameContent(have, c)) { if (removeOriginal) { secureDelete(c); onOriginalRemoved?.invoke(c) }; continue }   // same name + size is not enough: the bytes must match before the original may go
-            lockFile(c, dir.id, removeOriginal)
+            if (isSymbolicLink(c)) continue
+            try {
+                if (c.isDirectory) {
+                    lockFolder(c, dir.id, removeOriginal, cancel, progress, bytes, onComplete, onFailure)
+                    continue
+                }
+                progress(c)
+                val have = synchronized(this) { list(dir.id).firstOrNull { !it.dir && it.name == c.name && it.size == c.length() } }
+                if (have != null && sameContent(have, c, bytes)) {
+                    if (removeOriginal) removeLockedSource(c, bytes)
+                } else lockFile(c, dir.id, removeOriginal, bytes)
+                onComplete()
+            } catch (e: CancellationException) { throw e }
+            catch (e: IllegalStateException) { throw e }
+            catch (e: Exception) { onFailure(e) }
         }
-        if (removeOriginal && src.listFiles().isNullOrEmpty()) { src.delete(); onOriginalRemoved?.invoke(src) }
+        if (removeOriginal && !cancel() && src.listFiles()?.isEmpty() == true) {
+            if (!src.delete() && src.exists()) throw IOException("could not remove original folder")
+            onOriginalRemoved?.invoke(src)
+        }
         return dir
     }
 
-    private fun sha(i: InputStream): ByteArray {
-        val md = MessageDigest.getInstance("SHA-256"); val b = ByteArray(64 * 1024)
-        while (true) { val r = i.read(b); if (r < 0) break; md.update(b, 0, r) }
+    private fun sha(input: InputStream, progress: (Long) -> Unit): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        readVaultBytes(input, progress, { buffer, count -> md.update(buffer, 0, count) })
         return md.digest()
     }
 
-    /** True when the vault copy [n] and the file [f] hold identical bytes. */
-    private fun sameContent(n: VaultNode, f: File): Boolean = try {
-        n.size == f.length() && MessageDigest.isEqual(f.inputStream().use { sha(it) }, open(n.id).use { sha(it) })
-    } catch (_: Exception) { false }
+    private fun sameContent(n: VaultNode, f: File, progress: VaultProgress): Boolean = try {
+        n.size == f.length() && MessageDigest.isEqual(
+            f.inputStream().use { sha(it) { count -> progress(VaultPhase.CHECK_SOURCE, count) } },
+            open(n.id).use { sha(it) { count -> progress(VaultPhase.CHECK_EXISTING, count) } }
+        )
+    } catch (e: CancellationException) { throw e } catch (e: IllegalStateException) { throw e } catch (_: Exception) { false }
 
     // ---------- self-healing ----------
     private fun isId(s: String) = s.length == 32 && s.all { it in '0'..'9' || it in 'a'..'f' }

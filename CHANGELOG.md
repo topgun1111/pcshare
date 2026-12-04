@@ -7,6 +7,220 @@
 
 
 
+## 2026-12-04 - PCShare Main and Preview consolidation
+
+### Added
+- Show detailed vault move and restore progress, including encryption, verification, file counts, and errors.
+- Keep sharing available through a persistent Android notification and open shared text directly as a message draft.
+
+### Changed
+- Bring Preview's Lumen interface and accessibility improvements to the Main app.
+- Keep partial updates available from both recent Main and Preview builds.
+
+### Fixed
+- Refresh PC and printer discovery on Wi-Fi and Tailscale.
+- Reduce memory use in large galleries and prevent accidental fast scrolling.
+- Fit update dialogs and file controls on narrow and folded screens.
+
+## 2026-12-04 - Vault transfer progress
+
+### Added
+- See overall and per-file progress, file counts, speed, and estimated time when moving files into the vault or restoring them.
+- See which step is running, including encryption, decryption, and verification, with clearer errors for failed files and partial results.
+- See live byte progress and timing when adding files through the Android picker or share sheet.
+
+### Fixed
+- Cancelling during a vault file’s write or verification stops the transfer and preserves its source copy.
+
+## 2026-12-03 - Device discovery
+
+### Fixed
+
+- Rescans use the current Wi-Fi and Tailscale addresses after a network change.
+- The file browser keeps Devices available when the list is empty, so you can scan again.
+- Send to PC shows Windows PCs as they are discovered, even when they respond after the picker opens.
+
+## 2026-12-01 - Large gallery stability
+
+### Fixed
+
+- Release off-screen gallery thumbnails while retaining scroll position and selection.
+- Limit thumbnail memory use and discard stale thumbnail requests during fast scrolling.
+- Avoid loading full-size originals merely to generate album thumbnails.
+- Clean up crashed or closed WebViews instead of retaining their resources.
+- Reduce repeated album-wide allocations when selecting images.
+
+## 2026-12-01 - PC Print discovery over Tailscale
+
+### Added
+
+- Add a PC Print server directly by its LAN or Tailscale IPv4 address.
+- Remember verified printing servers and retry them independently of file sharing.
+
+### Fixed
+
+- Discover PC Print even when SMB or the general device list is offline.
+- Refresh the printer picker automatically as printing servers become reachable.
+- Report why a saved PC Print server is unavailable in the picker and print log.
+
+## 2026-11-30 - File list scrolling
+
+### Fixed
+
+- Stop normal scrolling from accidentally activating the fast-scroll handle in file lists, including ZIP contents and the PDF viewer.
+- Keep the scroll position steady when grabbing the fast-scroll handle.
+
+## 2026-11-29 - Persistent sharing notification
+
+### Fixed
+
+- Ask for notification permission before opening the storage and battery settings.
+- Show the sharing notification as soon as sharing starts and refresh it when notifications are enabled.
+
+### Added
+
+- Open Android notification settings from PCShare Settings.
+
+## 2026-11-29 - Share text and links to Messages
+
+### Changed
+
+- Open Messages with text or links from the Android share sheet already in the text box.
+- Keep existing draft text when another share arrives. Tap Send when it is ready.
+
+## 2026-11-29 - Update dialog on folded screens
+
+### Fixed
+
+- Keep the update dialog, release notes and action buttons inside the screen when folded or resized.
+
+## 2026-11-29 - Faster album reopening
+
+### Changed
+
+- Reopen recently viewed photo and video albums from memory while checking for changes in the background.
+- Build the first screen of thumbnails ahead of the rest, with fewer tiles to prepare up front.
+
+## 2026-11-29 - Prerelease launcher icons
+
+### Added
+
+- Show a diagonal PRE label on the Full and Lite prerelease icons, including Android themed icons.
+
+## 2026-11-28 - File action feedback placement
+
+- Keep deletion feedback and its Undo action above the floating New button.
+
+## 2026-11-28 - Restore file selection on resume
+
+- Refresh selected rows and the action bar when the app returns from the background, without requiring a tap.
+
+## 2026-11-28 - File selection button alignment
+
+- Keep the larger selection buttons and give their labels a single line so icons stay aligned.
+
+## 2026-11-28 - Rendering performance test
+
+- Add a scrollable test panel, a ten-second run with start and finish cues, and keep the latest report across restarts.
+
+## 2026-11-28 - Floating New button
+
+- Let file rows scroll behind the floating New button. Leave room to scroll the last row above it using the button's actual bounds.
+
+## 2026-11-28 - File selection layout
+
+- Align the bottom of the native file list with the visible selection dock, including when the interface or viewport size changes.
+
+## 2026-11-28 - Pull-to-refresh and error logs
+
+- Pull-to-refresh works before the PC Share and print queue overlays have been opened.
+- WebView diagnostics include an allowlisted JavaScript error type and column when available.
+- Interrupted ping replies and unreachable printer probes no longer appear as internal app failures in Error Logs.
+
+## 2026-11-28 - PC gallery connection recovery
+
+### Fixed
+- Allow saved PCs to open the gallery even if the background reachability check failed; use the actual SMB album request instead.
+- Show retryable errors and retain prior results when refresh fails; prevent stale requests and immediate retry loops.
+- Surface SMB transport failures instead of caching an empty Pictures scan.
+
+## 2026-11-28 - Adaptive interface and text size
+
+### Added
+- Preview interface size and text size together before applying settings.
+
+### Fixed
+- Move secondary toolbar actions into More on narrow panes, and keep the clipboard and settings buttons readable.
+- Reduce grid columns when there is not enough space for the chosen text size without overwriting saved column preferences.
+
+## 2026-11-28 - Compact toast messages
+
+### Fixed
+- Make routine confirmations compact and dismiss them after 1.8 seconds instead of 3 seconds.
+- Keep the toast above the bottom action bar and shorten copy and cut confirmations; Paste here remains available.
+- Keep longer error, Undo and transfer progress notifications available when needed.
+
+## 2026-11-28 - Home screen text overflow
+
+### Fixed
+- Keep storage usage and free space inside their card, including in narrow split-screen panes and with larger text.
+- Let the home screen scroll instead of squeezing Browse and Network and tools content.
+
+## 2026-11-28 - Device discovery sheet
+
+### Fixed
+- Show newly found devices while the Devices sheet stays open.
+- Retry a scan or open Windows SMB setup directly from the Devices sheet.
+
+## 2026-11-28 - Viewer transitions and list memory
+
+### Fixed
+- Release inactive blur buffers and clean up thumbnails when the file browser closes.
+- Discard unused viewer transition snapshots and use the standard animation when a secure window opens a viewer.
+
+## 2026-11-28 - Consistent Lumen spacing and dialogs
+
+### Changed
+- Use shared Lumen spacing in the home screen and media preview.
+- Apply the shared warning and information styles to Restore and Rendering performance dialogs.
+
+## 2026-11-28 - Terminal readability and notifications
+
+### Changed
+- Make terminal text easier to read in Campbell, Classic black, and PowerShell blue.
+- Announce the selected terminal colour scheme and give text-size controls clearer labels.
+- Use the app edition's notification accent for incoming PC files and distinguish progress from completed jobs.
+
+## 2026-11-28 - Prerelease updates and secure viewer polish
+
+### Added
+- Check for prereleases from the update dialog. Installed previews check for newer builds automatically.
+- Download matching partial updates for Full and Lite previews on Wi-Fi and mobile data.
+
+### Changed
+- Match the secure player's seek bar and time labels to Lumen.
+- Use a black stage and consistent page spacing in the secure PDF reader.
+- Make the Phone log and PC log tabs focusable and announce which tab is selected.
+
+## 2026-11-28 - File browser and accessibility refinements
+
+### Changed
+- Keep filename extensions visible in narrow rows and grid captions.
+- Put extra file actions in More and keep them reachable on narrow screens or with larger text.
+- Honor Android's haptics setting and use short fades with Reduce motion.
+
+### Fixed
+- Keep notice actions available when several notices are grouped together.
+- Keep refresh and scrubber gestures consistent when screen density changes.
+- Announce file selection and transfer progress to screen readers and restore focus after dialogs.
+
+## 2026-11-28 - Accessible fields and selection controls
+
+### Fixed
+- Use the keyboard to clear fields or show and hide passwords, with larger touch targets.
+- Keep the checked switch marker readable across themes and avoid submitting a dialog during text composition.
+- Enable arrow-key selection in segmented controls and expose checked states in View Options and gallery groups.
+
 ## 2026-11-28 - Button feedback
 
 ### Fixed

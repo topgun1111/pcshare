@@ -86,6 +86,7 @@ internal object ErrorLogPrivacy {
     private val url = Regex("""(?i)\b(?:https?|smb|sftp|ftp)://[^\s<>"']+""")
     private val bearer = Regex("""(?i)\b(?:Bearer|Basic)\s+[A-Za-z0-9+/_=.-]+""")
     private val jwt = Regex("""\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b""")
+    private val recordControls = Regex("[\\p{Cc}\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]")
     private val vault = Regex("""(?i)(?:\bvault\b|\.lsv(?:[/\\]|\b)|\blockdown\b)""")
 
     fun clean(text: String, sensitive: Boolean = false): String {
@@ -95,7 +96,7 @@ internal object ErrorLogPrivacy {
         s = credentials.replace(s, "[credential omitted]")
         s = bearer.replace(s, "[credential omitted]")
         s = jwt.replace(s, "[credential omitted]")
-        return s.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').take(1000)
+        return recordControls.replace(s, " ").take(1000)
     }
 
     fun sensitiveClass(name: String): Boolean {

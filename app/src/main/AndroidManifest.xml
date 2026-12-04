@@ -104,7 +104,7 @@
                 <data android:pathPattern=".*\\.RAR"/>
             </intent-filter>
         </activity>
-        <!-- Second share-sheet entry: the plain "LANShare" share entry opens the print dialog; this one sends the clipboard (link / text) to the device picked from the "Send to..." list -->
+        <!-- The Send entry opens Messages for text shares and imports files for sending. -->
         <activity-alias android:name=".SendShareAlias" android:targetActivity=".MainActivity" android:exported="true"
             android:label="${appLabel} Send" android:icon="${appIcon}">
             <intent-filter>
@@ -179,7 +179,7 @@
             <meta-data android:name="android.printservice" android:resource="@xml/printservice"/>
         </service>
         <receiver android:name=".ClipCopyReceiver" android:exported="false"/>
-        <!-- Text sharing: Text inbox screen, one-shot sender (share sheet / Direct Share / tile / notification button), notification quick-reply, Quick Settings tile -->
+        <!-- Messages, Android text shares, notification quick-reply and the Quick Settings clipboard tile. -->
         <activity android:name=".InboxActivity" android:enableOnBackInvokedCallback="true" android:exported="false" android:theme="@style/Theme.LANShare"
             android:launchMode="singleTop" android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden"/>
@@ -240,11 +240,12 @@
         <activity android:name=".ClipSendActivity" android:exported="true" android:theme="@style/Theme.LANShare.Clear"
             android:label="${appLabel} Text" android:icon="${appIcon}"
             android:launchMode="standard" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true">
-            <!-- own share-sheet entry: sends the shared text to the default device at once (no picker) -->
+            <!-- Text share-sheet entry forwards to the Messages composer. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/*"/>
             </intent-filter>
         </activity>
         <receiver android:name=".QuickSendReceiver" android:exported="false"/>

@@ -110,6 +110,23 @@ private fun nlDot(cv: Canvas, p: Paint, cx: Float, cy: Float, r: Float, ring: In
     p.color = col; cv.drawCircle(cx, cy, r, p)
 }
 
+internal fun ellipsizeFileName(name: String, directory: Boolean, paint: TextPaint, width: Float): String {
+    val available = maxOf(0f, width)
+    val dot = name.lastIndexOf('.')
+    if (directory || dot <= 0 || dot == name.lastIndex) {
+        return TextUtils.ellipsize(name, paint, available, TextUtils.TruncateAt.END).toString()
+    }
+    if (paint.measureText(name) <= available) return name
+
+    val extension = name.substring(dot)
+    val stemWidth = available - paint.measureText(extension)
+    if (stemWidth < paint.measureText("…")) {
+        return TextUtils.ellipsize(name, paint, available, TextUtils.TruncateAt.START).toString()
+    }
+    val stem = TextUtils.ellipsize(name.substring(0, dot), paint, stemWidth, TextUtils.TruncateAt.END)
+    return stem.toString() + extension
+}
+
 class NlRow(
     val nm: String, val dir: Boolean, val k: String, var a: String, val b: String,
     val badge: String?, val badgeCol: Int, val dup: Boolean,
@@ -261,7 +278,7 @@ class NlRowView(c: Context, private var d: Float) : View(c) {
     override fun onTouchEvent(e: MotionEvent): Boolean { rpl.touch(e); return super.onTouchEvent(e) }
 
     override fun onMeasure(w: Int, h: Int) {
-        val base = if (row?.k == "hdr") 38f else if (compact) 44f else if (large) 84f else if (medium) 72f else 60f
+        val base = if (row?.k == "hdr") 38f else if (compact) 48f else if (large) 84f else if (medium) 72f else 60f
         val nameLine = LumenTypography.linePx(nameP, LumenTypography.TITLE_M, d)
         val details = LumenTypography.linePx(smallP, LumenTypography.BODY_M, d)
         val textBlock = when {
@@ -269,7 +286,7 @@ class NlRowView(c: Context, private var d: Float) : View(c) {
             compact && UiScale.tf < 1.3f -> maxOf(nameLine, details)
             else -> nameLine + details
         }
-        setMeasuredDimension(MeasureSpec.getSize(w), Math.round(maxOf(48f * d, base * d, textBlock + 12f * d)))
+        setMeasuredDimension(MeasureSpec.getSize(w), Math.round(nlRowHeight(base, textBlock, d)))
     }
 
     private fun icon(k: String, x: Float, y: Float, size: Float, color: Int, cv: Canvas) {
@@ -370,7 +387,7 @@ class NlRowView(c: Context, private var d: Float) : View(c) {
             val aTxt = TextUtils.ellipsize(r.a, smallP, Math.max(0f, (xr - x0) * 0.45f), TextUtils.TruncateAt.END).toString()
             val sw = smallP.measureText(aTxt)
             val avail = xr - x0 - sw - 10f * d - (if (r.dup) dupW + 6f * d else 0f)
-            if (ell == null || ellFor !== r || ellW != avail) { ell = TextUtils.ellipsize(r.nm, nameP, maxOf(0f, avail), TextUtils.TruncateAt.END).toString(); ellFor = r; ellW = avail }
+            if (ell == null || ellFor !== r || ellW != avail) { ell = ellipsizeFileName(r.nm, r.dir, nameP, avail); ellFor = r; ellW = avail }
             cv.drawText(ell!!, x0, cy - (fn.ascent + fn.descent) / 2f, nameP)
             if (r.dup) {
                 val bx = x0 + nameP.measureText(ell!!) + 6f * d
@@ -386,7 +403,7 @@ class NlRowView(c: Context, private var d: Float) : View(c) {
         val detailsLine = LumenTypography.linePx(smallP, LumenTypography.BODY_M, d)
         val top = cy - (nameLine + detailsLine) / 2f
         val avail = xr - x0 - (if (r.dup) dupW + 6f * d else 0f)
-        if (ell == null || ellFor !== r || ellW != avail) { ell = TextUtils.ellipsize(r.nm, nameP, maxOf(0f, avail), TextUtils.TruncateAt.END).toString(); ellFor = r; ellW = avail }
+        if (ell == null || ellFor !== r || ellW != avail) { ell = ellipsizeFileName(r.nm, r.dir, nameP, avail); ellFor = r; ellW = avail }
         val base1 = top + (nameLine - (fn.descent - fn.ascent)) / 2f - fn.ascent
         cv.drawText(ell!!, x0, base1, nameP)
         if (r.dup) {
@@ -488,7 +505,7 @@ class NlGridView(c: Context, private var d: Float) : View(c) {
         val out = ArrayList<String>()
         for (i in 0 until n) {
             val st = sl.getLineStart(i); val en = sl.getLineEnd(i)
-            out.add(if (i == n - 1 && sl.lineCount > n) TextUtils.ellipsize(r.nm.substring(st), nameP, tw, TextUtils.TruncateAt.END).toString()
+            out.add(if (i == n - 1 && sl.lineCount > n) ellipsizeFileName(r.nm.substring(st), r.dir, nameP, tw)
                     else r.nm.substring(st, en).trimEnd('\n', ' '))
         }
         if (out.isEmpty()) out.add("")
@@ -537,13 +554,15 @@ class NlGridView(c: Context, private var d: Float) : View(c) {
         val r = row ?: return
         val pl = pal ?: return
         val w = width.toFloat(); val h = height.toFloat()
+        val bareRadius = if (bare) LumenRadius.l(context) * d else 0f
         if (bare) {
-            p.style = Paint.Style.FILL; p.color = pl.bg; rf.set(0f, 0f, w, h); cv.drawRoundRect(rf, 16f * d, 16f * d, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = pl.bd; rf.set(d / 2f, d / 2f, w - d / 2f, h - d / 2f); cv.drawRoundRect(rf, 15.5f * d, 15.5f * d, p)
+            p.style = Paint.Style.FILL; p.color = pl.bg; rf.set(0f, 0f, w, h); cv.drawRoundRect(rf, bareRadius, bareRadius, p)
+            val borderRadius = maxOf(0f, bareRadius - d / 2f)
+            p.style = Paint.Style.STROKE; p.strokeWidth = d; p.color = pl.bd; rf.set(d / 2f, d / 2f, w - d / 2f, h - d / 2f); cv.drawRoundRect(rf, borderRadius, borderRadius, p)
         } else if (isSel) {
             p.style = Paint.Style.FILL; p.color = pl.sel; rf.set(0f, 0f, w, h); cv.drawRoundRect(rf, 12f * d, 12f * d, p)
         }
-        rf.set(0f, 0f, w, h); rpl.draw(cv, rf, if (bare) 16f * d else 12f * d, if (isSel) pl.onsel else pl.fg)
+        rf.set(0f, 0f, w, h); rpl.draw(cv, rf, if (bare) bareRadius else 12f * d, if (isSel) pl.onsel else pl.fg)
         p.style = Paint.Style.FILL
         val s = if (bare) w - 2f * d else w - 6f * d; val lx = if (bare) d else 3f * d; val ly = if (bare) d else 3f * d
         val sh = if (bare) h - 2f * d else s * tall
@@ -665,14 +684,17 @@ class NlGalView(c: Context, private var d: Float) : View(c) {
         override fun onPopulateNodeForVirtualView(i: Int, n: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
             val r = cells.getOrNull(i) ?: return
             val cs = cell(width.toFloat()); val x = 4f * d + i * (cs + 4f * d); val y = 4f * d
-            n.contentDescription = NlA11y.describe(r)
+            n.contentDescription = NlA11y.describe(context, r)
             n.className = "android.widget.Button"
             n.isSelected = (first + i) in sel
             n.isClickable = true
             n.isLongClickable = true
-            n.stateDescription = if (n.isSelected) "Selected" else null
+            n.stateDescription = if (n.isSelected) context.getString(R.string.lumen_a11y_selected) else null
             n.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK)
-            n.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+            n.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK,
+                context.getString(R.string.lumen_a11y_selection_actions)
+            ))
             n.setBoundsInParent(Rect(x.toInt(), y.toInt(), Math.max(x.toInt() + 1, (x + cs).toInt()), Math.max(y.toInt() + 1, (y + cs).toInt())))   // never empty (TalkBack throws)
         }
         override fun onPerformActionForVirtualView(i: Int, action: Int, args: android.os.Bundle?): Boolean {
@@ -686,7 +708,14 @@ class NlGalView(c: Context, private var d: Float) : View(c) {
     }
     init { androidx.core.view.ViewCompat.setAccessibilityDelegate(this, ebt) }
     override fun dispatchHoverEvent(e: MotionEvent): Boolean = ebt.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = ebt.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val index = ebt.keyboardFocusedVirtualViewId
+        if (NlA11y.optionsKey(event) && index in cells.indices && onLong != null) {
+            onLong?.invoke(first + index)
+            return true
+        }
+        return ebt.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
+    }
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         ebt.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
@@ -753,13 +782,14 @@ class NlGalView(c: Context, private var d: Float) : View(c) {
         val pl = pal ?: return
         val w = width.toFloat(); val h = height.toFloat()
         val cs = cell(w)
+        val cardRadius = LumenRadius.l(context) * d
         for (k in cells.indices) {
             val r = cells[k]
             val x = 4f * d + k * (cs + 4f * d); val y = 4f * d
             val on = (first + k) in sel
             rf.set(x, y, x + cs, y + cs)
             if (r.hid) cv.saveLayerAlpha(rf, 110) else cv.save()
-            clip.reset(); clip.addRoundRect(rf, 14f * d, 14f * d, Path.Direction.CW); cv.clipPath(clip)
+            clip.reset(); clip.addRoundRect(rf, cardRadius, cardRadius, Path.Direction.CW); cv.clipPath(clip)
             p.style = Paint.Style.FILL
             p.color = pl.kb["vid"] ?: pl.kb["file"] ?: 0; p.shader = null; cv.drawRect(rf, p)
             val bm = th[k]
@@ -781,7 +811,7 @@ class NlGalView(c: Context, private var d: Float) : View(c) {
             nameP.color = Color.WHITE
             val tw = cs - (if (r.fresh) 18f else 6f) * d - (if (selMode) 34f else 6f) * d
             val fm = nameP.fontMetrics
-            val txt = TextUtils.ellipsize(r.nm, nameP, Math.max(0f, tw), TextUtils.TruncateAt.END).toString()
+            val txt = ellipsizeFileName(r.nm, r.dir, nameP, tw)
             cv.drawText(txt, x + (if (r.fresh) 18f else 6f) * d, y + 14f * d + titleHeight / 2f - (fm.ascent + fm.descent) / 2f, nameP)
             if (r.fresh) nlDot(cv, p, x + 11f * d, y + 21f * d, 4.5f * d, Color.WHITE, d, nlErr(context))
             // play dot
@@ -798,7 +828,7 @@ class NlGalView(c: Context, private var d: Float) : View(c) {
                 val f2 = dubP.fontMetrics
                 cv.drawText(t, right - tw2 + 6f * d, bottom - badgeHeight / 2f - (f2.ascent + f2.descent) / 2f, dubP)
             }
-            if (rplCell == k) { rf.set(x, y, x + cs, y + cs); rpl.draw(cv, rf, 14f * d, Color.WHITE) }   // Lumen 4e N9
+            if (rplCell == k) { rf.set(x, y, x + cs, y + cs); rpl.draw(cv, rf, cardRadius, Color.WHITE) }   // Lumen 4e N9
             cv.restore()
             // select circle (same as the grid card): top 5, right 5, 24
             val kx = x + cs - 5f * d - 12f * d; val ky = y + 5f * d + 12f * d
@@ -847,12 +877,12 @@ class NativeList(private val act: Activity, private val web: WebView) {
     private val srl = NlPullLayout(act, UiScale.dens(act))   // Lumen 12.18 / 13.5: 70 dp trigger + tick when the pull passes it
     private val rv = RecyclerView(act)
     private val skel = NlSkelView(act, UiScale.dens(act))   // Lumen 4d M7 a: placeholder rows while a tapped folder is still being built
-    private val skelRun = Runnable { if (navKey != null) { pal?.let { skel.setBackgroundColor(it.card) }; skel.compact = compact; skel.visibility = View.VISIBLE; skel.invalidate(); skel.removeCallbacks(skelOffRun); skel.postDelayed(skelOffRun, 4000) } }
+    private val skelRun = Runnable { if (navKey != null) { pal?.let { skel.setBackgroundColor(it.card) }; skel.compact = compact; skel.medium = medium; skel.large = large; skel.visibility = View.VISIBLE; skel.invalidate(); skel.removeCallbacks(skelOffRun); skel.postDelayed(skelOffRun, 4000) } }
     private val skelOffRun = Runnable { skelOff() }   // one removable 4 s timeout: an old one must not hide the skeleton of a later folder
     private fun skelArm() { rv.removeCallbacks(skelRun); rv.postDelayed(skelRun, 180) }      // instant entries never flash it
     private fun skelOff() { rv.removeCallbacks(skelRun); skel.removeCallbacks(skelOffRun); if (skel.visibility != View.GONE) skel.visibility = View.GONE }
     private val sticky = NlStickyView(act, UiScale.dens(act))   // Lumen 4e N11: sticky heading strip (group of the first visible row while scrolling)
-    private val sb = PdfScrollBar(act)      // fast scroller (drag the thumb that shows while scrolling; the bubble names where you are)
+    private val sb = PdfScrollBar(act, d)      // fast scroller (drag the thumb that shows while scrolling; the bubble names where you are)
     private var lm: LinearLayoutManager = LinearLayoutManager(act)
     private var gridOn = false
     private var spanN = 1
@@ -873,14 +903,25 @@ class NativeList(private val act: Activity, private val web: WebView) {
     private val states = LinkedHashMap<String, Parcelable>()
     private var lastLay = ""
     private var lastTextScale = UiScale.tf
+    private var fabClearance = 0f
+
+    private fun updateListPadding() {
+        val edge = if (gridOn) Math.round(2f * d) else 0
+        val bottom = edge + Math.round(fabClearance * d)
+        if (rv.paddingLeft != edge || rv.paddingTop != edge || rv.paddingRight != edge || rv.paddingBottom != bottom)
+            rv.setPadding(edge, edge, edge, bottom)
+    }
+
     private fun updateDensity(value: Float): Boolean {
         if (kotlin.math.abs(value - d) < 0.001f && lastTextScale == UiScale.tf) return false
         d = value; lastTextScale = UiScale.tf
         head.densityChanged(d)
         search.densityChanged(d)
+        skel.densityChanged(d)
+        sticky.densityChanged(d)
+        srl.densityChanged(d)
+        sb.densityChanged(d)
         rv.recycledViewPool.clear()
-        val pd = if (gridOn) Math.round(2f * d) else 0
-        rv.setPadding(pd, pd, pd, pd + Math.round(88f * d))
         rv.invalidateItemDecorations()
         ad.notifyDataSetChanged()
         return true
@@ -964,16 +1005,33 @@ class NativeList(private val act: Activity, private val web: WebView) {
     private val thumbs = object : android.util.LruCache<String, Th>((Runtime.getRuntime().maxMemory() / 8L).toInt()) {
         override fun sizeOf(k: String, v: Th) = v.bm.byteCount
     }
-    private val failed = HashSet<String>()
+    private val failed = LinkedHashSet<String>()
     private val pool = Executors.newFixedThreadPool(3)
-    init {   // vault mode (dev "vault"): thumbnails live only in this memory cache and are dropped the moment the vault locks
-        val me = java.lang.ref.WeakReference(this)
-        com.lanshare.app.core.vault.VaultSession.onLock { me.get()?.dropVaultThumbs() }
-    }
+    @Volatile private var released = false
+    private val vaultLockListener: () -> Unit = { dropVaultThumbs() }
+    init { com.lanshare.app.core.vault.VaultSession.onLock(vaultLockListener) }
+
     private fun dropVaultThumbs() {
-        thumbs.snapshot().keys.filter { it.startsWith("vault|") }.forEach { thumbs.remove(it) }
+        synchronized(thumbs) {
+            thumbs.snapshot().keys.filter { it.startsWith("vault|") }.forEach { thumbs.remove(it) }
+        }
         synchronized(failed) { failed.removeAll { it.startsWith("vault|") } }
         act.runOnUiThread { preloading.clear() }
+    }
+
+    fun release() {
+        released = true
+        com.lanshare.app.core.vault.VaultSession.removeOnLock(vaultLockListener)
+        rv.removeCallbacks(idleWarm)
+        rv.removeCallbacks(noAnim)
+        skelOff()
+        rv.stopScroll()
+        rv.adapter = null
+        buildNow.shutdownNow()
+        buildIdle.shutdownNow()
+        pool.shutdownNow()
+        synchronized(thumbs) { thumbs.evictAll() }
+        synchronized(failed) { failed.clear() }
     }
     private val ad = Ad()
     // ---- Lumen M3 / M2 (native twins of the page effects, which are invisible while this list is shown) ----
@@ -1013,9 +1071,24 @@ class NativeList(private val act: Activity, private val web: WebView) {
         return try { Bitmap.createBitmap(rv.width, rv.height, Bitmap.Config.ARGB_8888).also { rv.draw(Canvas(it)) } } catch (_: Throwable) { null }
     }
 
+    private var pushEnd: Runnable? = null
+
+    fun motionChanged(reduced: Boolean) {
+        if (!reduced) return
+        rv.removeCallbacks(noAnim)
+        rv.itemAnimator?.endAnimations()
+        rv.itemAnimator = null
+        rv.animate().cancel()
+        rv.translationX = 0f
+        rv.alpha = 1f
+        pushEnd?.run()
+        skel.invalidate()
+    }
+
     private fun push(prev: String, next: String, out: Bitmap? = null) {
         if (!pushWanted(prev, next)) { out?.recycle(); return }
         val a = depthOf(prev); val b = depthOf(next)
+        pushEnd?.run()
         rv.animate().cancel()
         rv.translationX = (if (b > a) 24f else -24f) * d; rv.alpha = 0f
         rv.animate().translationX(0f).alpha(1f).setDuration(LumenMotion.MED).setInterpolator(LumenMotion.EMPH).start()
@@ -1027,7 +1100,14 @@ class NativeList(private val act: Activity, private val web: WebView) {
             overlay.addView(iv, overlay.indexOfChild(srl), FrameLayout.LayoutParams(slp.width, slp.height).apply { leftMargin = slp.leftMargin; topMargin = slp.topMargin })
             val dim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply { duration = LumenMotion.MED; interpolator = LumenMotion.EMPH }
             dim.addUpdateListener { x -> iv.setColorFilter(android.graphics.PorterDuffColorFilter(((x.animatedValue as Float) * 0.08f * 255f).toInt() shl 24, android.graphics.PorterDuff.Mode.SRC_ATOP)) }
-            val end = Runnable { try { overlay.removeView(iv) } catch (_: Throwable) { }; out.recycle() }
+            val end = Runnable {
+                pushEnd = null
+                iv.animate().cancel()
+                dim.cancel()
+                overlay.removeView(iv)
+                out.recycle()
+            }
+            pushEnd = end
             iv.animate().translationX((if (b > a) -8f else 8f) * d).setDuration(LumenMotion.MED).setInterpolator(LumenMotion.EMPH).withEndAction(end).start()
             dim.start()
         } catch (_: Throwable) { out.recycle() }
@@ -1038,7 +1118,13 @@ class NativeList(private val act: Activity, private val web: WebView) {
         val gk = arrayOfNulls<String>(5); val gj = arrayOfNulls<Future<*>>(5)
     }
 
-    private fun galSpan() = if ((if (overlay.listRect.width() > 0f) overlay.listRect.width() else web.width.toFloat()) / d >= 600f) 5 else 3   // Lumen 9.4: the list is narrower than the window beside the permanent drawer
+    private fun contentDp() = (if (overlay.listRect.width() > 0f) overlay.listRect.width() else web.width.toFloat()) / d
+    private fun fitColumns(preferred: Int, width: Float): Int {
+        if (!width.isFinite() || width <= 0f) return preferred
+        val cap = ((width - 8f).coerceAtLeast(0f) / (56f * maxOf(1f, UiScale.tf))).toInt().coerceIn(1, 8)
+        return preferred.coerceIn(1, cap)
+    }
+    private fun galSpan() = fitColumns(if (contentDp() >= 600f) 5 else 3, contentDp())   // Lumen 9.4: the list is narrower than the window beside the permanent drawer
     private fun galRowCount() = if (rows.size > galStart) (rows.size - galStart + gs - 1) / gs else 0
     /** combined row index -> adapter position */
     private fun posOf(i: Int) = if (i < galStart) i else galStart + (i - galStart) / gs
@@ -1052,6 +1138,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
 
     init {
         rv.layoutManager = lm; rv.adapter = ad; rv.itemAnimator = null; rv.setHasFixedSize(true)
+        rv.clipToPadding = false // The floating New button needs scroll clearance, not a clipped footer.
         srl.addView(rv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         srl.onThreshold = { Haptics.play("tick") }   // Lumen 13.5: tick when the pull passes the threshold (NlPullLayout), not when the refresh starts
         srl.setOnRefreshListener { srl.armWatchdog(); emit("refresh", 0) }
@@ -1260,13 +1347,14 @@ class NativeList(private val act: Activity, private val web: WebView) {
 
     /** Build the rows of a folder in the background (NlModel). [urgent] = finger down / tap, otherwise idle pre-build. */
     private fun warm(key: String, path: String, urgent: Boolean) {
-        if (fresh(built[key]) || key in pending || (!urgent && key in tooBig)) return
+        if (released || fresh(built[key]) || key in pending || (!urgent && key in tooBig)) return
         pending.add(key)
         val cfg = curCfg
         (if (urgent) buildNow else buildIdle).execute {
             val res = NlModel.build(path, cfg, if (urgent) Int.MAX_VALUE else 2000)
             val list = res.rows; val sg = if (list != null) NlModel.sig(list) else 0
             act.runOnUiThread {
+                if (released) return@runOnUiThread
                 pending.remove(key)
                 if (list != null) {
                     built.remove(key); built[key] = Built(list, sg, cfg, android.os.SystemClock.uptimeMillis(), res.sum?.first, res.sum?.second)
@@ -1417,6 +1505,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
     }
 
     private fun instantPref(o: JSONObject) {
+        if (released) return
         if (!o.has("sort") && !o.has("view") && !o.has("thumb") && !o.has("ff")) return
         val c = curCfg.split(',')
         val kp = curKey.split('|', limit = 3)
@@ -1438,7 +1527,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
             val res = NlModel.build(path, newCfg, Int.MAX_VALUE)
             val list = res.rows; val sg = if (list != null) NlModel.sig(list) else 0
             act.runOnUiThread {
-                if (gen != prefGen || list == null || curKey != oldKey || sel.isNotEmpty()) return@runOnUiThread
+                if (released || gen != prefGen || list == null || curKey != oldKey || sel.isNotEmpty()) return@runOnUiThread
                 built.clear(); baseRows = null
                 curCfg = newCfg
                 compact = view == "compact"; large = view == "list" && thumb == "l"; medium = view == "list" && thumb == "m"
@@ -1466,13 +1555,11 @@ class NativeList(private val act: Activity, private val web: WebView) {
     /** List = LinearLayoutManager; grid view = GridLayoutManager (5 columns, 2 in picture folders, 4 / 3 from 600 dp), cards 2 dp apart (item offset 1 each side), 3 dp from the screen edge (rv padding 2 + offset 1). */
     private fun ensureMgr(grid: Boolean) {
         val contentDp = (if (overlay.listRect.width() > 0f) overlay.listRect.width() else web.width.toFloat()) / d
-        val span = if (grid) (if (gcols in 2..8) gcols else if (contentDp >= 600f) (if (imgMode) 3 else 4) else (if (imgMode) 2 else 5)) else 1
+        val span = if (grid) fitColumns(if (gcols in 2..8) gcols else if (contentDp >= 600f) (if (imgMode) 3 else 4) else (if (imgMode) 2 else 5), contentDp) else 1
         if (grid == gridOn && span == spanN && rv.layoutManager === lm) return
         gridOn = grid; spanN = span
         rv.removeItemDecoration(gap)
-        val pd = if (grid) Math.round(2f * d) else 0
-        // extra room at the end (FAB 56 dp + 16 dp margin + 16 dp air): the last row can be scrolled above the "New folder" button instead of hiding under it
-        rv.setPadding(pd, pd, pd, pd + Math.round(88f * d)); rv.clipToPadding = false
+        updateListPadding()
         if (grid) rv.addItemDecoration(gap)
         lm = if (grid) GridLayoutManager(act, span).also { g ->
             g.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(position: Int) = if (position >= galStart || rows.getOrNull(position)?.k == "hdr") span else 1 }
@@ -1481,7 +1568,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
     }
 
     fun setItems(key: String, list: List<NlRow>, selected: Set<Int>, sig: Int) {
-        if (searchOn && pageQ != curQ) return          // stale answer: the box already holds a newer query, the page answers that one next
+        if (released || (searchOn && pageQ != curQ)) return
         navUntil = 0L; navKey = null
         if (pageQ.isEmpty()) { baseRows = if (list.none { it.hit || it.k == "hdr" || it.gal }) list else null; baseKey = key }
         applyItems(key, list, selected, sig)
@@ -1536,6 +1623,8 @@ class NativeList(private val act: Activity, private val web: WebView) {
         lastLay = json
         val densityAnchor = if (densityChange) captureReflowAnchor() else null
         updateDensity(nextDensity)
+        fabClearance = j.optDouble("fp", 0.0).coerceIn(0.0, j.getDouble("h")).toFloat()
+        updateListPadding()
         val l = (j.getDouble("l") * d).toFloat(); val t = (j.getDouble("t") * d).toFloat()
         val w = (j.getDouble("w") * d).toFloat(); val h = (j.getDouble("h") * d).toFloat()
         val lp = srl.layoutParams as FrameLayout.LayoutParams
@@ -1653,6 +1742,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
     // ---- thumbnails of the rows just beyond the screen (in the scroll direction) are decoded ahead into the memory cache ----
     private val preloading = HashSet<String>()      // UI thread only
     private fun preload(down: Boolean) {
+        if (released) return
         if (preloading.size > 24) { preloading.removeAll { k -> thumbs.get(k) != null || synchronized(failed) { failed.contains(k) } }; if (preloading.size > 24) return }   // failed decodes never call back: drop them here
         val first = lm.findFirstVisibleItemPosition(); val last = lm.findLastVisibleItemPosition()
         if (first < 0 || last < 0 || galStart == 0) return
@@ -1671,8 +1761,12 @@ class NativeList(private val act: Activity, private val web: WebView) {
     }
 
     private fun loadTh(r: NlRow, key: String, ok: () -> Boolean, done: (Th) -> Unit): Future<*> = pool.submit(Runnable {
+        val vault = r.dev == "vault"
+        val vaultStore = if (vault) com.lanshare.app.core.vault.VaultSession.store else null
+        fun current() = !released && (!vault || (vaultStore != null && com.lanshare.app.core.vault.VaultSession.store === vaultStore))
+        if (!current()) return@Runnable
         val th: Th? = try {
-            if (r.dev == "vault") {   // decrypted in memory only (VaultThumbs): never RemoteThumbs / Thumbs / VideoThumbs (those write a disk cache)
+            if (vault) {   // decrypted in memory only (VaultThumbs): never use the disk thumbnail caches
                 val n = com.lanshare.app.core.VaultFs().nodeAtOrNull(r.path!!)
                 if (n == null || n.dir || (r.k != "img" && r.k != "vid")) null
                 else VaultThumbs.make(n, 384)?.let { Th(it, null) }
@@ -1687,9 +1781,14 @@ class NativeList(private val act: Activity, private val web: WebView) {
             else { val data = Thumbs.make(Core.local.real(r.path!!)); BitmapFactory.decodeByteArray(data, 0, data.size)?.let { Th(it, null) } }
         } catch (_: Throwable) { null }
         if (th != null) {
-            thumbs.put(key, th)
-            act.runOnUiThread { if (ok()) done(th) }
-        } else synchronized(failed) { failed.add(key) }
+            synchronized(thumbs) {
+                if (!current()) return@Runnable
+                thumbs.put(key, th)
+            }
+            act.runOnUiThread { if (current() && ok()) done(th) }
+        } else synchronized(failed) {
+            if (current() && failed.add(key) && failed.size > 4096) failed.remove(failed.first())
+        }
     })
 
     private inner class Ad : RecyclerView.Adapter<VH>() {
@@ -1707,6 +1806,7 @@ class NativeList(private val act: Activity, private val web: WebView) {
             v.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             v.isClickable = true; v.isLongClickable = true
             val h = VH(v)
+            NlA11y.attachFileRow(v)
             v.setOnClickListener { val i = h.bindingAdapterPosition; if (i >= 0) tapRow(i) }
             v.setOnLongClickListener {
                 val i = h.bindingAdapterPosition

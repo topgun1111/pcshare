@@ -49,7 +49,11 @@ One handover for the whole project (Android app + PC helper tools). It replaces 
 
 ---
 
-> **Current release checkpoint — 2026-11-28:** [v2.539](https://github.com/topgun1111/pcshare/releases/tag/v2.539), app commit `14bc9fc`, [CI 46095426193](https://github.com/topgun1111/pcshare/actions/runs/46095426193). R01–R05 passed automated checks. Both APK editions and six verified delta patches shipped. **Resume at R06 (selection controls, fields, chips and sliders) in [LUMEN.md §3.9](docs/handover/LUMEN.md#39-canonical-remaining-work-ledger--detailed-source-audit-and-work-handover-2026-11-28).** No physical-device acceptance is recorded.
+> **Current release checkpoint — 2026-11-28:** [v2.539](https://github.com/topgun1111/pcshare/releases/tag/v2.539), app commit `14bc9fc`, [CI 46095426193](https://github.com/topgun1111/pcshare/actions/runs/46095426193). R01–R05 passed automated checks. Both APK editions and six verified delta patches shipped. **Resume at R17 (physical-device acceptance) in [LUMEN.md §3.9](docs/handover/LUMEN.md#39-canonical-remaining-work-ledger--detailed-source-audit-and-work-handover-2026-11-28).** No physical-device acceptance is recorded. Main now contains the Preview and vault progress changes. Start from the latest `main` tip. For an explicitly requested prerelease, run **Build APK** on `main` with the **preview** channel. Main and Lite still use separate APKs and update paths.
+
+> **Current preview checkpoint** [preview-v2.539-906-1](https://github.com/topgun1111/pcshare/releases/tag/preview-v2.539-906-1), app commit `a2e309c`, [CI 46145205848](https://github.com/topgun1111/pcshare/actions/runs/46145205848). R13–R16 passed CI. Both APK editions ship with SHA-verified patches from the first preview and recent stable builds. See [chapter 5.10](docs/handover/ch05-platform-core.md#510-update-check-updatecheckkt) for R17 update test steps.
+
+**Preview diagnostics checkpoint.** Pull-to-refresh now treats unopened PC Share and print queue overlays as closed. Error Logs reports allowlisted JavaScript error types and columns, distinguishes interrupted ping replies from server failures, and classifies unreachable printer discovery as a warning. Android storage permission is still granted through system settings. Verify on a device by opening a fresh file browser, pulling to refresh before opening either overlay, and exporting a new log after exercising discovery, printer status and the file browser. The isolated JavaScript checks covered missing/open overlays and sanitized bridge fields.
 
 ## 1. Project at a glance
 
@@ -109,7 +113,7 @@ Legend: **C** = compiled by CI as recorded, **D** = device-tested as recorded, *
 
 ## 3. Open work (prioritised)
 
-**L. Current Lumen roadmap** — canonical [LUMEN.md §3.9](docs/handover/LUMEN.md#39-canonical-remaining-work-ledger--detailed-source-audit-and-work-handover-2026-11-28) contains F01–F22 audit findings, R01–R17 sequential phases, phase acceptance criteria and Work execution rules. R01–R05 passed CI. Next R06: selection controls, fields, chips and sliders. Preserve completed foundations and owner-approved exclusions. No competing roadmap file.
+**L. Current Lumen roadmap** — canonical [LUMEN.md §3.9](docs/handover/LUMEN.md#39-canonical-remaining-work-ledger--detailed-source-audit-and-work-handover-2026-11-28) contains F01–F22 audit findings, R01–R17 sequential phases, phase acceptance criteria and Work execution rules. R01–R05 passed release CI. R06–R12 passed branch CI, most recently at [b1da1df](https://github.com/topgun1111/pcshare/actions/runs/46142869947). R13 covers secure and secondary viewers. Preserve completed foundations and owner-approved exclusions. No competing roadmap file.
 
 **U. Universal Search** - plan in chapter 16. Parts 1, 2, 3 and 4 are coded but never compiled / run: read the result of CI job `usearch-selftest` AND the APK build (Part 3 touched `LocalFs`, `Bin`, `Jobs`, `Core`, `Cfg`, `Routes`, `MainActivity`, `ui.html`), fix, record the measured numbers (the `info` lines) in the Part 1 / 2 / 3 notes, then do Part 4. Part 0 (green CI + image-search device check 11.1) is still open.
 

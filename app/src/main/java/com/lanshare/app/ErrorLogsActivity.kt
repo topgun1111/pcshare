@@ -74,18 +74,42 @@ class ErrorLogsActivity : Activity() {
     }
 
     private fun showPerformance() {
-        AppPal.dlg(this).setTitle("Rendering performance")
-            .setMessage(LumenFrameProbe.report() + "\n\nStart a five-second test and return to the file browser. Open a folder or gallery and scroll continuously after two seconds. Reopen Error Logs to see the result. No data is uploaded.")
-            .setPositiveButton("Start test") { _, _ ->
-                LumenFrameProbe.arm()
-                finish()
-            }
-            .setNeutralButton("Copy report") { _, _ ->
+        val report = LumenFrameProbe.report(this)
+        val dialog = AppPal.dlg(this).kind("info").setTitle("Rendering performance")
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(16))
+        }
+        val panel = ScrollView(this).apply { addView(content, ViewGroup.LayoutParams(-1, -2)) }
+        content.addView(TextView(this).apply {
+            text = "Open the folder or gallery you want to test first. Tap Start test, wait for the cue, then scroll for 10 seconds."
+            setTextColor(pal.fg)
+            LumenTypography.apply(this, LumenTypography.BODY_M)
+        })
+        val prompt = dialog.setView(panel).create()
+        content.addView(button("Start test", LumenButtons.Role.PRIMARY) {
+            LumenFrameProbe.arm()
+            prompt.dismiss()
+            finish()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        if (report != null) {
+            content.addView(button("Copy report", LumenButtons.Role.OUTLINE) {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Rendering performance", LumenFrameProbe.report()))
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Rendering performance", report))
+                prompt.dismiss()
                 toast("Performance report copied")
-            }
-            .setNegativeButton("Close", null).show()
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        content.addView(button("Close", LumenButtons.Role.TEXT) { prompt.dismiss() },
+            LinearLayout.LayoutParams(-1, -2))
+        content.addView(TextView(this).apply {
+            text = listOfNotNull(LumenFrameProbe.status(), report).joinToString("\n\n").ifBlank { "No frame test recorded." }
+            setTextColor(pal.mut)
+            LumenTypography.apply(this, LumenTypography.BODY_M)
+            setPadding(0, dp(12), 0, 0)
+            setTextIsSelectable(report != null)
+        })
+        prompt.show()
     }
 
     private fun refresh() {
@@ -130,8 +154,8 @@ class ErrorLogsActivity : Activity() {
                 (contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open destination")).use { ErrorLog.export(it) }
                 "Error logs exported"
             } catch (e: Throwable) {
-                ErrorLog.exception("Error Logs export", e)
-                "Export failed: " + (e.message ?: e.javaClass.simpleName)
+                ErrorLog.exception("Error Logs export", e, privateDetails = true)
+                "Export failed. Try another location."
             }
             runOnUiThread {
                 busy = false
@@ -140,7 +164,7 @@ class ErrorLogsActivity : Activity() {
         }
     }
 
-    private fun toast(s: String) { Lm.snack(this, s, Toast.LENGTH_LONG) }
+    private fun toast(s: String) { Lm.snack(this, s, Toast.LENGTH_LONG, kind = if (s.startsWith("Export failed") || s == "Cannot open the file picker") "warn" else null, actionLabel = null, action = null) }
 
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 

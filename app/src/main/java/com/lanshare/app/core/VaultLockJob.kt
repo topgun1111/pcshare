@@ -1,9 +1,9 @@
 package com.lanshare.app.core
 
-import com.lanshare.app.vf
-import com.lanshare.app.vt
-
 import com.lanshare.app.core.vault.VaultSession
+import com.lanshare.app.core.vault.VaultStore
+import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.UUID
 
 /** "Lock" from the file manager: encrypts this phone's selected files/folders into the unlocked vault (root level), then removes the originals.
@@ -13,7 +13,7 @@ object VaultLockJob {
     fun start(paths: List<String>, removeOriginal: Boolean = true): String {
         val st = VaultSession.store
         if (st == null || !st.isOpen) return "locked"
-        val files = ArrayList<java.io.File>()
+        val files = ArrayList<File>()
         for (p in paths) {
             val f = try { Core.local.lreal(p) } catch (_: Exception) { continue } // preserve the final component; don't resolve a user-selected symlink
             if (f.exists() && !Core.local.isLink(f)) files.add(f) // links are deliberately left untouched
@@ -21,31 +21,58 @@ object VaultLockJob {
         if (files.isEmpty()) return "bad"
         val jid = UUID.randomUUID().toString().replace("-", "").take(8)
         Jobs.prune()
-        val job = Job(if (files.size == 1) vt("Encrypting 1 item") else vf("Encrypting %s items", files.size))
-        job.bytes = false
-        job.total = files.size.toLong()
+        val job = Job(if (removeOriginal) "Move to vault" else "Copy to vault").apply {
+            vaultTransfer = true
+            total = 0
+            cur = "Counting files…"
+        }
         Jobs.all[jid] = job
-        Thread({ work(job, files, removeOriginal) }, "vlock-$jid").also { it.isDaemon = true }.start()
+        Thread({ work(job, st, files, removeOriginal, paths.size - files.size) }, "vlock-$jid").also { it.isDaemon = true }.start()
         return "ok:$jid"
     }
 
-    private fun work(job: Job, files: List<java.io.File>, removeOriginal: Boolean) {
-        var failed = 0
+    private fun sizes(file: File, progress: VaultJobProgress): Sequence<Long> = sequence {
+        progress.check()
+        if (!Core.local.isLink(file)) {
+            if (file.isDirectory) {
+                file.listFiles()?.forEach { yieldAll(sizes(it, progress)) }
+            } else if (file.isFile) yield(file.length())
+        }
+    }
+
+    private fun work(job: Job, st: VaultStore, files: List<File>, removeOriginal: Boolean, unavailable: Int) {
+        val progress = VaultJobProgress(job, st)
         try {
-            for ((i, f) in files.withIndex()) {
-                if (job.cancel) { job.state = "cancel"; return }
-                val st = VaultSession.store
-                if (st == null || !st.isOpen) { job.error = vt("Vault locked"); job.state = "error"; return }   // auto-lock mid-job: originals not yet handled stay untouched
-                try {
-                    if (f.isDirectory) st.lockFolder(f, null, removeOriginal, { job.cancel }) else st.lockFile(f, null, removeOriginal)
-                } catch (e: Exception) { failed++; job.addProblem(vt("An item could not be locked") + ": " + f.name + " (" + (e.message ?: e.javaClass.simpleName) + ")") }
-                job.done = (i + 1).toLong(); job.failed = failed; job.files = i + 1 - failed
+            if (unavailable > 0) {
+                job.failed = unavailable
+                job.addProblem("$unavailable selected item(s) could not be opened or were symbolic links.")
             }
-            if (failed == 0) job.state = "done" else { job.error = "$failed item(s) could not be locked" + (if (removeOriginal) "; originals kept" else ""); job.state = "error" }
-        } catch (_: Throwable) {
-            if (job.cancel) job.state = "cancel" else { job.error = vt("Locking stopped"); job.state = "error" }
+            progress.plan(files.asSequence().flatMap { sizes(it, progress) })
+            job.cur = "Preparing to encrypt…"
+            for (file in files) {
+                progress.check()
+                try {
+                    if (file.isDirectory) {
+                        st.lockFolder(file, null, removeOriginal, { job.cancel }, { progress.begin(it.length()) },
+                            progress::update, progress::complete, progress::fail)
+                    } else {
+                        progress.begin(file.length())
+                        st.lockFile(file, null, removeOriginal, progress::update)
+                        progress.complete()
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (e: IllegalStateException) { throw e }
+                catch (e: Exception) { progress.fail(e) }
+            }
+            val action = if (removeOriginal) "moved" else "copied"
+            progress.finish("${job.files} file(s) $action to the vault",
+                "${job.failed} problem(s) while adding files to the vault. See details below.")
+        } catch (_: CancellationException) {
+            job.state = "cancel"
+        } catch (e: Exception) {
+            job.error = if (progress.locked) "Vault locked. Unlock it to continue." else vaultProblem(e)
+            job.state = "error"
         } finally {
-            if (job.state == "run") { job.state = "error"; if (job.error == null) job.error = "stopped unexpectedly" }
             job.end = System.currentTimeMillis()
         }
     }

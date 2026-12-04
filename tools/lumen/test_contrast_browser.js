@@ -73,5 +73,14 @@ if (scheme === 'light') {
   checkSort(errors);
   checkGlass(errors);
   checkButtons(errors);
+  checkFields(errors);
+  checkFileNames(errors);
+  checkDock(errors);
+  checkNotices(errors);
+  checkMotion(errors);
+  checkAccessibleNavigation(errors);
+  checkDevicesPicker(errors);
+  checkPcSendPicker(errors);
+  checkSegments(errors);
 }
 output.textContent = errors.length ? JSON.stringify(errors.slice(0,50)) : 'PASS';

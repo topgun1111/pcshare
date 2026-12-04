@@ -9,10 +9,14 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.*
@@ -41,6 +45,7 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
     companion object {
+        private const val REQUEST_NOTIFICATIONS = 1
         const val ACTION_PRINT_SHARED = "com.lanshare.app.PRINT_SHARED"
         const val ACTION_PRINT_FILES = "com.lanshare.app.PRINT_FILES"   // from the picture viewer's Print button: open the printer picker for these files
         const val X_DEV = "dev"
@@ -52,6 +57,7 @@ class MainActivity : Activity() {
         const val X_SHOW_OPEN = "show_open"   // ... and the file name to open in that folder
     }
     private lateinit var web: WebView
+    private var rendererGone = false
 
     internal fun setModalGlassFallback(active: Boolean) {
         if (!::web.isInitialized || isDestroyed) return
@@ -94,7 +100,10 @@ class MainActivity : Activity() {
             }
         }
         @JavascriptInterface fun reduceMotionGet(): Boolean = LumenPrefs.reduceMotionApp(this@MainActivity)
-        @JavascriptInterface fun reduceMotionSet(on: Boolean) { LumenPrefs.setReduceMotion(this@MainActivity, on) }
+        @JavascriptInterface fun reduceMotionSet(on: Boolean) {
+            LumenPrefs.setReduceMotion(this@MainActivity, on)
+            runOnUiThread { syncMotion() }
+        }
         @JavascriptInterface fun hapticsGet(): Boolean = LumenPrefs.hapticsOn(this@MainActivity)
         @JavascriptInterface fun hapticsSet(on: Boolean) { LumenPrefs.setHaptics(this@MainActivity, on) }
         /** Start menu is shown on a fresh launch only: not after a rotation / recreate and not when started by a share / print / open-with intent. */
@@ -121,8 +130,31 @@ class MainActivity : Activity() {
                 }
             }
         }
+        @JavascriptInterface fun openNotificationSettings() {
+            runOnUiThread {
+                val url = if (::web.isInitialized) web.url else null
+                if (isFinishing || isDestroyed ||
+                    (url?.startsWith("http://127.0.0.1:") != true && url?.startsWith("http://localhost:") != true)
+                ) return@runOnUiThread
+                val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                val settings = if (Build.VERSION.SDK_INT >= 26) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                } else appDetails
+                try {
+                    startActivity(settings)
+                } catch (_: ActivityNotFoundException) {
+                    try { startActivity(appDetails) }
+                    catch (e: ActivityNotFoundException) {
+                        com.lanshare.app.core.ErrorLog.exception("Open notification settings", e)
+                    }
+                }
+            }
+        }
         @JavascriptInterface fun reportUiError(kind: String, location: String, line: Int) {
             com.lanshare.app.core.ErrorLog.web(kind, location, line)
+        }
+        @JavascriptInterface fun reportUiErrorDetails(kind: String, location: String, line: Int, type: String, column: Int) {
+            com.lanshare.app.core.ErrorLog.web(kind, location, line, type, column)
         }
         /** Page keys the settings backup needs from localStorage (JSON array of names). */
         @JavascriptInterface fun settingsWebKeys(): String = org.json.JSONArray(com.lanshare.app.core.settings.SettingsSchema.WEB_KEYS).toString()
@@ -641,6 +673,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun prefSet(k: String, v: String) { try { if (k.startsWith("ls_") && v.length < 1_500_000) getSharedPreferences("ui_prefs", Context.MODE_PRIVATE).edit().putString(k, v).apply() } catch (_: Throwable) { } }
         @JavascriptInterface fun uiGet(): String = UiScale.iface(this@MainActivity).toString() + "," + UiScale.text(this@MainActivity)
         @JavascriptInterface fun uiEffectiveText(): Int = UiScale.effectiveText(this@MainActivity)
+        @JavascriptInterface fun uiSystemText(): Int = UiScale.systemText()
         /** Settings > Exit app: stops the sharing service (the notification's Stop button does the same), closes the screen and ends the process. */
         @JavascriptInterface fun exitApp() {
             runOnUiThread {
@@ -812,12 +845,20 @@ class MainActivity : Activity() {
                     super.onReceivedError(v, request, error)
                 }
                 override fun onPageFinished(v: WebView, u: String) {
-                    if (u.startsWith("http://127.0.0.1") || u.startsWith("http://localhost")) { mark("pageFinished"); pageReady = true; runShare(); runClipShare(); runPrint(); runOpen(); runShowPath() }
+                    if (u.startsWith("http://127.0.0.1") || u.startsWith("http://localhost")) { mark("pageFinished"); pageReady = true; runShare(); runPrint(); runOpen(); runShowPath() }
                 }
                 // WebView renderer crashed / was killed by Android: rebuild the screen
                 override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
                     com.lanshare.app.core.ErrorLog.record("WebView renderer", if (d.didCrash()) "Renderer crashed" else "Renderer killed by Android")
-                    runOnUiThread { recreate() }; return true
+                    if (!rendererGone) {
+                        rendererGone = true
+                        // A dead renderer's WebView cannot be reused. Detach and destroy it before rebuilding.
+                        v.removeCallbacks(viewportSync)
+                        (v.parent as? android.view.ViewGroup)?.removeView(v)
+                        v.destroy()
+                        if (!isFinishing && !isDestroyed) recreate()
+                    }
+                    return true
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -852,9 +893,9 @@ class MainActivity : Activity() {
         splash = NlSplash(this, nl, web, root)
         if (b == null) splash.start()      // cold start: draw the last screen natively while the page loads
         mark("splashStarted")   // PERF-DEBUG
+        ContextCompat.startForegroundService(this, Intent(this, LanShareService::class.java))
         askPermissions()
         mark("permissionsAsked")   // PERF-DEBUG
-        ContextCompat.startForegroundService(this, Intent(this, LanShareService::class.java))
         mark("loadStart")   // PERF-DEBUG
         loadWhenReady()
         cleanShared()
@@ -914,7 +955,7 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) { tryClipSend(); repaintSoon() } }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) repaintSoon() }
 
     /** Screen locked and unlocked while the app was in front: the window surface is recreated and the WebView / native overlay sometimes keep a blank (white) frame until touched. Force a redraw of the whole view tree right away and again after the unlock animation. */
     private fun repaintAll() {
@@ -940,7 +981,7 @@ class MainActivity : Activity() {
      */
     private val wakeR = Runnable { wakeWeb() }
     private fun wakeWeb() {
-        if (!::web.isInitialized) return
+        if (!::web.isInitialized || isFinishing || isDestroyed || wasStopped) return
         try {
             web.onResume(); web.resumeTimers()
             if (web.isAttachedToWindow && web.width > 0) {
@@ -948,7 +989,20 @@ class MainActivity : Activity() {
                 web.visibility = View.INVISIBLE; web.visibility = View.VISIBLE
                 if (hadFocus) web.requestFocus()
             }
-            web.evaluateJavascript("(function(){var b=document.documentElement;if(!b)return;var o=b.style.opacity;b.style.opacity='0.999';requestAnimationFrame(function(){b.style.opacity=o;});})()", null)
+            web.evaluateJavascript(
+                """(function(){
+                    const root = document.documentElement;
+                    if (!root || window.lsWakeFramePending) return;
+                    const opacity = root.style.opacity;
+                    window.lsWakeFramePending = true;
+                    root.style.opacity = '0.999';
+                    requestAnimationFrame(function(){
+                        root.style.opacity = opacity;
+                        window.lsWakeFramePending = false;
+                        if (window.lsNlResync) window.lsNlResync();
+                    });
+                })()""".trimIndent(), null
+            )
             web.scrollBy(0, 1); web.scrollBy(0, -1)
             web.postInvalidateOnAnimation()
             nl.overlay.invalidate()
@@ -961,24 +1015,67 @@ class MainActivity : Activity() {
         h.postDelayed(wakeR, 150); h.postDelayed(wakeR, 500)
     }
 
+    private val motionObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { syncMotion() }
+    }
+    private var observingMotion = false
+
+    private fun syncMotion() {
+        if (isDestroyed) return
+        val reduced = LumenPrefs.reduceMotion(this)
+        if (::chrome.isInitialized) chrome.motionChanged(reduced)
+        if (::drawer.isInitialized) drawer.motionChanged(reduced)
+        if (::nl.isInitialized) nl.motionChanged(reduced)
+        if (::web.isInitialized) web.evaluateJavascript("window.motionApply&&motionApply()", null)
+    }
+
     /** The app is really being closed (Back at the top level, swiped away from Recents), not just turned or sent to the background: end the Remote shell on the PC. */
     override fun onDestroy() {
         if (isFinishing) try { com.lanshare.app.pe.PePc.endLiveShell() } catch (_: Throwable) { }
         dirWatch.stop(); mediaWatch.pause(); MediaWatch.cur = null
-        if (::web.isInitialized) web.removeCallbacks(viewportSync)
+        if (::web.isInitialized && !rendererGone) web.removeCallbacks(viewportSync)
+        if (::nl.isInitialized) nl.release()
         if (::chrome.isInitialized) chrome.release()
         if (::drawer.isInitialized) drawer.release()
+        if (::web.isInitialized && !rendererGone) {
+            (web.parent as? android.view.ViewGroup)?.removeView(web)
+            web.destroy()
+        }
         super.onDestroy()
     }
 
-    override fun onPause() { super.onPause(); dirWatch.pause(); mediaWatch.pause(); if (ClipPush.front === this) ClipPush.front = null; if (::splash.isInitialized) try { splash.save() } catch (_: Throwable) { } }
+    override fun onPause() {
+        if (observingMotion) {
+            contentResolver.unregisterContentObserver(motionObserver)
+            observingMotion = false
+        }
+        super.onPause()
+        dirWatch.pause()
+        mediaWatch.pause()
+        if (ClipPush.front === this) ClipPush.front = null
+        if (::splash.isInitialized) try { splash.save() } catch (_: Throwable) { }
+    }
 
     private var wasStopped = false
     /** The app went fully to the background (minimized / another app in front): on return the WebView's compositor can stay stalled = white screen until a touch. [wakeWeb] fixes that. */
-    override fun onStop() { super.onStop(); wasStopped = true }
+    override fun onStop() {
+        wasStopped = true
+        window.decorView.handler?.removeCallbacks(wakeR)
+        super.onStop()
+    }
+
+    private var sharingNotificationEnabled: Boolean? = null
 
     override fun onResume() {
         super.onResume()
+        val notificationsEnabled = LanShareService.notificationsEnabled(this)
+        if (sharingNotificationEnabled == false && notificationsEnabled) LanShareService.refresh()
+        sharingNotificationEnabled = notificationsEnabled
+        if (!observingMotion) try {
+            contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, motionObserver)
+            observingMotion = true
+        } catch (_: SecurityException) { }
+        syncMotion()
         ClipPush.front = this
         repaintSoon()
         mediaWatch.resume()   // gallery live updates (MediaStore + album folders)
@@ -997,7 +1094,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); handleShare(i) }
 
-    /** Android share sheet -> copy into <storage>/LANShare Shared so it can be selected and Sent from the UI. */
+    /** Route text shares to Messages and attachments through the chosen file action. */
     private fun handleShare(i: Intent?) {
         if (i != null && i.action == ACTION_PRINT_FILES) {   // picture viewer -> same printer picker as the file list (this phone, Wi-Fi printers, PCs, PDF)
             val paths = i.getStringArrayExtra(X_PATHS)?.toList().orEmpty()
@@ -1031,56 +1128,20 @@ class MainActivity : Activity() {
         val uris: List<Uri> = if (i.action == Intent.ACTION_SEND)
             listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
         else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
-        val viaSend = i.component?.className?.endsWith("SendShareAlias") == true   // plain "LANShare" share entry = print; the "LANShare Send" entry sends the clipboard
-        if (viaSend) {
-            val shownText = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            i.action = null   // consume once
-            clipReq = ClipReq(shownText, uris)
-            tryClipSend()
-            return
-        }
-        if (i.component?.className?.endsWith("PrintSpaceShareAlias") == true) {   // "LANShare Print space" share entry (HANDOVER 9.7 part 3b)
-            i.action = null   // consume once
+        if (i.component?.className?.endsWith("PrintSpaceShareAlias") == true) {
+            i.action = null
             if (uris.isNotEmpty()) shareToPrintSpace(uris)
             return
         }
-        if (uris.isEmpty()) return
-        i.action = null   // consume once
-        copySharedIn(uris, true)
-    }
-
-    private class ClipReq(val text: String?, val uris: List<Uri>)
-    private var clipReq: ClipReq? = null
-    private var pendingClipText: String? = null
-
-    /** "LANShare Send": the clipboard (link / text) goes to the picked device. Android 10+ lets only the focused app read the clipboard, so this waits for window focus.
-     *  Empty clipboard -> the text of the share, then (last resort) the shared files like before. */
-    private fun tryClipSend() {
-        val r = clipReq ?: return
-        if (!hasWindowFocus()) { window.decorView.postDelayed({ tryClipSend() }, 600); return }
-        clipReq = null
-        val fromClip = try {
-            (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
-                ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        } catch (_: Throwable) { null }
-        val text = listOf(fromClip, r.text).firstOrNull { !it.isNullOrBlank() }
-        when {
-            text != null -> { pendingClipText = text; runClipShare() }
-            r.uris.isNotEmpty() -> copySharedIn(r.uris, false)
-            else -> Lm.snack(this, "Clipboard is empty", Toast.LENGTH_LONG)
+        if (uris.isEmpty()) {
+            SharedMessage.textFrom(i)?.let { text ->
+                i.action = null
+                SharedMessage.openDraft(this, text)
+            }
+            return
         }
-    }
-
-    /** Opens the "Send to..." device picker for the clipboard text (waits until the page is loaded). */
-    private fun runClipShare() {
-        val t = pendingClipText ?: return
-        if (!pageReady) return
-        pendingClipText = null
-        web.postDelayed({
-            web.evaluateJavascript(
-                "(async()=>{try{const p=await pickDevice(true,'Send clipboard to\\u2026');if(!p)return;" +
-                "await api('POST','/api/sendclip',{to:p.id,text:" + JSONObject.quote(t) + "});toast('Sent to '+p.name)}catch(e){toast('\\u26a0 '+e.message,5000)}})()", null)
-        }, 1200)
+        i.action = null
+        copySharedIn(uris, toPrint = i.component?.className?.endsWith("SendShareAlias") != true)
     }
 
     /** Share sheet > "LANShare Print space": every picture is streamed into the Print space (core/PrintSpace.kt); nothing is printed or sent. */
@@ -1365,7 +1426,7 @@ class MainActivity : Activity() {
             val b = NotificationCompat.Builder(this, if (alert) "lanshare_results" else "lanshare_transfers")
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle(safeTitle).setContentText(safeText)
                 .setContentIntent(open).setOnlyAlertOnce(!alert).setColor(NoteTint.lite(this))
-                .setCategory(if (alert) NotificationCompat.CATEGORY_STATUS else NotificationCompat.CATEGORY_PROGRESS)
+                .setCategory(if (st == "run") NotificationCompat.CATEGORY_PROGRESS else NotificationCompat.CATEGORY_STATUS)
             if (com.lanshare.app.core.vault.VaultSession.unlocked) b.setVisibility(NotificationCompat.VISIBILITY_SECRET)   // Lockdown row 13: nothing on the lock screen while the vault is open
             if (alert) b.setStyle(NotificationCompat.BigTextStyle().bigText(safeText)).setPriority(NotificationCompat.PRIORITY_HIGH)
             if (st == "run") b.setOngoing(true).setProgress(100, if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0, total <= 0)
@@ -1560,9 +1621,27 @@ class MainActivity : Activity() {
 
     // ---- print on this phone (Android print framework: Wi-Fi/Mopria/vendor plugins/Save as PDF) ----
 
-    @SuppressLint("BatteryLife")
     private fun askPermissions() {
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            return
+        }
+        askStorageAndBatteryPermissions()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            sharingNotificationEnabled = LanShareService.notificationsEnabled(this)
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) LanShareService.refresh()
+            askStorageAndBatteryPermissions()
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun askStorageAndBatteryPermissions() {
         if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager())
             startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
         else if (Build.VERSION.SDK_INT < 30)

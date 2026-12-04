@@ -88,8 +88,20 @@ object PrintLog {
         try {
             // Keep print diagnostics separate; forward only the event and exception, never its payload.
             if (lvl == "e" || lvl == "w") {
-                ErrorLog.record("Printing", ev, if (lvl == "w") "WARN" else "ERROR")
-                if (e != null) ErrorLog.exception("Printing: $ev", e)
+                val expectedProbeFailure = ev == "ipp-attrs-failed" &&
+                    (e is java.net.SocketException || e is java.net.SocketTimeoutException)
+                if (expectedProbeFailure) {
+                    val reason = when {
+                        e?.message?.contains("EHOSTUNREACH") == true || e?.message?.contains("ENETUNREACH") == true -> "no route to printer"
+                        e is java.net.SocketTimeoutException -> "connection timed out"
+                        else -> "connection failed"
+                    }
+                    ErrorLog.record("Printing", "Printer status probe: $reason", "WARN")
+                } else if (e != null && lvl == "e") {
+                    ErrorLog.exception("Printing: $ev", e, privateDetails = true)
+                } else {
+                    ErrorLog.record("Printing", ev, "WARN")
+                }
             }
             if (!started) { started = true; start() }
             write(lvl, ev, jid ?: curJid.get(), e, kv)

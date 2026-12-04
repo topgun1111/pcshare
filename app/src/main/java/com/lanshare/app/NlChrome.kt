@@ -16,11 +16,12 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -55,6 +56,7 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
     // TalkBack (Lumen Round 2 Part C): every hit rectangle with a label becomes a virtual button.
     /** Spoken name of the button [id]; null = not announced. Subclasses override. */
     protected open fun labelOf(id: String): String? = null
+    protected open fun tooltipOf(id: String): String? = null
     private val ebt = object : androidx.customview.widget.ExploreByTouchHelper(this) {
         override fun getVirtualViewAt(x: Float, y: Float): Int {
             for (i in hits.indices.reversed()) if (hits[i].r.contains(x, y) && labelOf(hits[i].id) != null) return i
@@ -77,7 +79,18 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
     private val a11yInv = Runnable { ebt.invalidateRoot() }
     private var a11yReady = false   // View's constructor may call invalidate() before the fields above exist
     init { androidx.core.view.ViewCompat.setAccessibilityDelegate(this, ebt); a11yReady = true }
-    override fun dispatchHoverEvent(e: MotionEvent): Boolean = ebt.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
+    override fun dispatchHoverEvent(e: MotionEvent): Boolean {
+        if (ebt.dispatchHoverEvent(e)) return true
+        when (e.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                val target = hitAt(e.x, e.y)
+                if (!tipTouch && target != tipTarget) queueTip(target, touch = false)
+                if (target != null && tooltipOf(target) != null) return true
+            }
+            MotionEvent.ACTION_HOVER_EXIT -> if (!tipTouch) clearTip()
+        }
+        return super.dispatchHoverEvent(e)
+    }
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = ebt.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
@@ -90,7 +103,101 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
     protected val rf = RectF()
     private var downX = 0f
     private var downY = 0f
-    private val slop = ViewConfiguration.get(c).scaledTouchSlop
+    private var slop = 0f
+
+    private var tipTarget: String? = null
+    private var tipTouch = false
+    private var tipConsumed = false
+    private var tipView: TextView? = null
+    private val tipHide = Runnable { removeTipView() }
+    private val tipShow = Runnable {
+        val target = tipTarget
+        if (target != null && (!tipTouch || pressed == target) && showTip(target)) {
+            if (tipTouch) {
+                tipConsumed = true
+                rpRelease()
+            }
+            postDelayed(tipHide, 2_000)
+        }
+    }
+
+    private fun queueTip(id: String?, touch: Boolean) {
+        clearTip()
+        if (id == null || tooltipOf(id).isNullOrEmpty()) return
+        tipTarget = id
+        tipTouch = touch
+        postDelayed(tipShow, 500)
+    }
+
+    private fun removeTipView() {
+        val view = tipView ?: return
+        tipView = null
+        (view.parent as? FrameLayout)?.removeView(view)
+    }
+
+    private fun clearTip(keepVisible: Boolean = false) {
+        removeCallbacks(tipShow)
+        tipTarget = null
+        tipTouch = false
+        if (!keepVisible) {
+            removeCallbacks(tipHide)
+            removeTipView()
+        }
+    }
+
+    private fun showTip(id: String): Boolean {
+        if (!isShown || !isAttachedToWindow) return false
+        val text = tooltipOf(id) ?: return false
+        val anchor = hits.firstOrNull { it.id == id }?.r ?: return false
+        // Keep the tooltip in the same window and retain its security flags.
+        val host = rootView.findViewById<View>(android.R.id.content) as? FrameLayout ?: return false
+        val edge = (8f * d).toInt()
+        val maxWidth = minOf((240f * d).toInt(), host.width - 2 * edge)
+        if (maxWidth <= 0 || host.height <= 2 * edge) return false
+        val lm = lumen()
+        val label = TextView(context).apply {
+            this.text = text
+            LumenTypography.apply(this, LumenTypography.LABEL_M)
+            setTextColor(lm.ink)
+            setPadding((12f * d).toInt(), (4f * d).toInt(), (12f * d).toInt(), (4f * d).toInt())
+            background = LumenGlass.panel(context, lm.surfaceHi, 8f, false)
+            elevation = 8f * d
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        label.measure(MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(host.height - 2 * edge, MeasureSpec.AT_MOST))
+        val from = IntArray(2)
+        val to = IntArray(2)
+        getLocationInWindow(from)
+        host.getLocationInWindow(to)
+        val x = from[0] - to[0]
+        val y = from[1] - to[1]
+        val below = (y + anchor.bottom).toInt() + edge
+        val above = (y + anchor.top).toInt() - edge - label.measuredHeight
+        val bottomLimit = host.height - label.measuredHeight - edge
+        val lp = FrameLayout.LayoutParams(label.measuredWidth, label.measuredHeight, Gravity.TOP or Gravity.LEFT)
+        lp.leftMargin = (x + anchor.centerX() - label.measuredWidth / 2f).toInt()
+            .coerceIn(edge, host.width - label.measuredWidth - edge)
+        lp.topMargin = (if (below <= bottomLimit) below else above).coerceIn(edge, bottomLimit)
+        host.addView(label, lp)
+        tipView = label
+        return true
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (a11yReady && changedView === this && visibility != VISIBLE) clearTip()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus && a11yReady) clearTip()
+    }
+
+    override fun onDetachedFromWindow() {
+        clearTip()
+        super.onDetachedFromWindow()
+    }
 
     // Lumen 12 press ripple, drawn natively: from the touch point to the farthest corner in 280 ms (decelerate), 14 % ink, fades 160 ms after release.
     private var rpId: String? = null
@@ -99,7 +206,6 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
     private var rpT0 = 0L
     private var rpEnd = 0L
     private val rpClip = Path()
-    private val rpReduce = LumenPrefs.reduceMotion(c)
 
     private fun rpStart(id: String, x: Float, y: Float) { rpId = id; rpX = x; rpY = y; rpT0 = SystemClock.uptimeMillis(); rpEnd = 0L }
     private fun rpRelease() { if (rpId != null && rpEnd == 0L) { rpEnd = SystemClock.uptimeMillis(); invalidate() } }
@@ -108,11 +214,12 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
     protected fun ripple(cv: Canvas, id: String, shape: RectF, rad: Float, color: Int) {
         if (rpId != id) return
         val now = SystemClock.uptimeMillis()
-        val grow = if (rpReduce) 1f else Math.min(1f, (now - rpT0) / 280f)
+        val reduced = LumenPrefs.reduceMotion(context)
+        val grow = if (reduced) 1f else Math.min(1f, (now - rpT0) / 280f)
         val e = 1f - (1f - grow) * (1f - grow)
         var a = 1f
         if (rpEnd != 0L) { a = 1f - (now - rpEnd) / 160f; if (a <= 0f) { rpId = null; return } }
-        else if (rpReduce) a = 0.6f
+        else if (reduced) a = 0.6f
         val far = Math.hypot(Math.max(rpX - shape.left, shape.right - rpX).toDouble(), Math.max(rpY - shape.top, shape.bottom - rpY).toDouble()).toFloat()
         cv.save()
         rpClip.reset(); rpClip.addRoundRect(shape, rad, rad, Path.Direction.CW); cv.clipPath(rpClip)
@@ -121,6 +228,13 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
         cv.drawCircle(rpX, rpY, far * e, fillP)
         cv.restore()
         if (rpEnd != 0L || grow < 1f) postInvalidateOnAnimation()   // held and fully grown: no redraw loop
+    }
+
+    open fun motionChanged(reduced: Boolean) {
+        if (reduced) {
+            rpId = null
+            invalidate()
+        }
     }
 
     protected val med: Typeface = Fnt.med()
@@ -145,7 +259,7 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
         d = value; textFactor = UiScale.tf
         for ((paint, style) in scaledPaints) LumenTypography.paint(paint, style, d)
         if (old > 0f) elevation *= d / old
-        pressed = null; rpId = null
+        pressed = null; rpId = null; clearTip()
         invalidateOutline(); invalidate()
     }
     protected fun tp(style: LumenTypography.Style, face: Typeface, digits: Boolean = false): TextPaint =
@@ -182,18 +296,23 @@ abstract class NlHitView(c: Context, protected var d: Float) : View(c) {
             MotionEvent.ACTION_DOWN -> {
                 val h = hitAt(e.x, e.y) ?: return false      // not on a button: let the page have it
                 pressed = h; downX = e.x; downY = e.y; rpStart(h, e.x, e.y); invalidate()
+                slop = nlTouchSlop(context, d)
+                tipConsumed = false
+                queueTip(h, touch = true)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (pressed != null && (Math.abs(e.x - downX) > slop || Math.abs(e.y - downY) > slop)) { pressed = null; rpRelease(); invalidate() }
+                if (pressed != null && (Math.abs(e.x - downX) > slop || Math.abs(e.y - downY) > slop)) { pressed = null; rpRelease(); clearTip(); invalidate() }
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 val p = pressed; pressed = null; rpRelease(); invalidate()
-                if (p != null) onTap?.invoke(p)
+                clearTip(keepVisible = tipConsumed)
+                if (p != null && !tipConsumed) onTap?.invoke(p)
+                tipConsumed = false
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> { pressed = null; rpRelease(); invalidate(); return true }
+            MotionEvent.ACTION_CANCEL -> { pressed = null; tipConsumed = false; clearTip(); rpRelease(); invalidate(); return true }
         }
         return true
     }
@@ -205,6 +324,7 @@ class NlBarView(c: Context, initialDensity: Float) : NlHitView(c, initialDensity
         "menub" -> "Menu"; "cog" -> "Settings"; "dualb" -> "Split screen"; "scan" -> "Refresh"
         "tune" -> "View options"; "srch" -> "Search"; "xsel" -> "Cancel selection"; "allsel" -> "Select all"; else -> null
     }
+    override fun tooltipOf(id: String): String? = labelOf(id)
     private var sel = false
     private var ttl = ""
     private var nm = ""
@@ -217,6 +337,11 @@ class NlBarView(c: Context, initialDensity: Float) : NlHitView(c, initialDensity
     private var elev = true          // N7: false = list at its top, the bar is transparent (ink on canvas)
     private var elevK = 1f           // 0..1 fill amount, eased over 160 ms
     private var elevAt = 0L
+    override fun motionChanged(reduced: Boolean) {
+        if (reduced) selAt = 0L
+        super.motionChanged(reduced)
+    }
+
     fun setElevated(e: Boolean) {
         if (e == elev) return
         elev = e   // no fade: the bar stays opaque in both states (see onDraw)
@@ -433,7 +558,7 @@ class NlDockView(c: Context, initialDensity: Float) : NlHitView(c, initialDensit
     private val strip = RectF()
     private val closeR = RectF()
     private val pasteR = RectF()
-    private val lbP = tp(LumenTypography.TITLE_M, semi)
+    private val lbP = tp(LumenTypography.LABEL_M, semi)
     private var shownAt = 0L
 
     init {
@@ -474,6 +599,18 @@ class NlDockView(c: Context, initialDensity: Float) : NlHitView(c, initialDensit
     }
 
     private var leaving = false
+    override fun motionChanged(reduced: Boolean) {
+        if (reduced) {
+            animate().cancel()
+            shownAt = 0L
+            translationY = 0f
+            alpha = 1f
+            if (leaving) visibility = GONE
+            leaving = false
+        }
+        super.motionChanged(reduced)
+    }
+
     /** Spec 13.3 bar slide, exit half: slides down 24 dp + fades (140 ms accelerate) instead of vanishing; [NlChrome.set] calls it when the page drops the dock. */
     fun leave() {
         if (visibility != VISIBLE || leaving) return
@@ -582,20 +719,19 @@ class NlDockView(c: Context, initialDensity: Float) : NlHitView(c, initialDensit
             val pri = a2.c.contains("pri"); val dng = a2.c.contains("dng")
             val col = if (dng) lm.error else p.fg
             val icol = if (dng) lm.error else iconColor(a2.k, p.fg, lm)   // colourful icon; label keeps the theme colour
-            val top = r.top + Math.max(0f, (r.height() - (48f + 6f + 20f) * d) / 2f)
-            val pill = RectF(r.centerX() - 36f * d, top, r.centerX() + 36f * d, top + 48f * d)
+            val labelHeight = LumenTypography.linePx(lbP, LumenTypography.LABEL_M, d)
+            val top = r.top + maxOf(0f, (r.height() - 36f * d - labelHeight) / 2f)
+            val halfWidth = minOf(28f * d, r.width() / 2f - 4f * d).coerceAtLeast(0f)
+            val pill = RectF(r.centerX() - halfWidth, top, r.centerX() + halfWidth, top + 32f * d)
             if (pri) {
-                // gPrimary: 135 degrees, 2 % white start to 12 % black end (same as Lm.styleButton)
                 fillP.shader = LumenGrad.diag(LumenGrad.primary(lm), pill.left, pill.top, pill.right, pill.bottom)
                 cv.drawRoundRect(pill, rl, rl, fillP); fillP.shader = null
             }
             ripple(cv, "a$i", pill, rl, if (pri) p.onac else col)
-            // The extract glyph has a visually heavy frame; optical compensation makes
-            // it match the other 36 dp action icons without enlarging its button.
-            glyph(cv, a2.k, pill.centerX(), pill.centerY(), if (a2.k == "extract") 28f else 36f, if (pri) p.onac else icol)
+            glyph(cv, a2.k, pill.centerX(), pill.centerY(), if (a2.k == "extract") 20f else 24f, if (pri) p.onac else icol)
             lbP.color = col
-            val t = fit(a2.lb, lbP, r.width() - 2f * d)
-            cv.drawText(t, r.centerX() - lbP.measureText(t) / 2f, ty(pill.bottom + 6f * d + 10f * d, lbP), lbP)
+            val t = fit(a2.lb, lbP, r.width() - 8f * d)
+            cv.drawText(t, r.centerX() - lbP.measureText(t) / 2f, ty(pill.bottom + 4f * d + labelHeight / 2f, lbP), lbP)
             if (lay >= 0) cv.restoreToCount(lay)
         }
         if (moving) postInvalidateOnAnimation() else shownAt = 0L
@@ -786,6 +922,8 @@ class NlChrome(private val act: Activity, private val fire: (String, String) -> 
 
     /** App returned from the background: the page's next push must not be skipped as "unchanged". */
     fun resync() { last = "" }
+
+    fun motionChanged(reduced: Boolean) { all.forEach { it.motionChanged(reduced) } }
 
     /** Activity destroyed: drop the static scroll callback so this chrome (and its views) is not kept alive; a newer chrome's callback is left alone. */
     fun release() { if (onElev === elevCb) onElev = null; NlBackdrop.setScrolling(layer, false); NlBackdrop.unregister(dock) }
