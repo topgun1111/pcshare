@@ -7,6 +7,16 @@
 
 
 
+## 2026-12-04 - Stable release with vault progress
+
+### Added
+- See file and batch progress, size, speed, remaining time, and errors when moving files into the vault or restoring them.
+- See when each file is being encrypted, decrypted, or verified. Cancelling mid-file keeps that file’s source copy.
+
+### Changed
+- Use one stable update channel for both Main and Lite and support upgrades from installed Preview builds.
+- Bring Preview’s interface improvements to stable, including better Wi-Fi and Tailscale discovery, gallery stability, and folded-screen dialogs.
+
 ## 2026-12-04 - PCShare Main and Preview consolidation
 
 ### Added

@@ -37,10 +37,7 @@ object UpdateCheck {
     private const val MIN_INTERVAL_MS = 6L * 60 * 60 * 1000
 
     /** [onMsg] (manual check only) gets a short status when no dialog is shown: up to date / failed. */
-    fun run(a: Activity, force: Boolean = false, onMsg: ((String) -> Unit)? = null) =
-        check(a, force, checkPreviews = false, onMsg = onMsg)
-
-    private fun check(a: Activity, force: Boolean, checkPreviews: Boolean, onMsg: ((String) -> Unit)?) {
+    fun run(a: Activity, force: Boolean = false, onMsg: ((String) -> Unit)? = null) {
         val sp = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!force && now - sp.getLong("last", 0L) < MIN_INTERVAL_MS) return
@@ -52,14 +49,13 @@ object UpdateCheck {
                 val txt = try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
                 val arr = JSONArray(txt)
                 val cur = a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: return@Thread
-                val includePreviews = checkPreviews || UpdateVersion.isPreview(cur)
                 val lite = isLite(a)
                 val all = (0 until arr.length()).map { arr.getJSONObject(it) }.filter { release ->
                     UpdateVersion.accepts(release.optString("tag_name"), release.optBoolean("draft"),
-                        release.optBoolean("prerelease"), includePreviews) && hasApk(release, lite)
+                        release.optBoolean("prerelease")) && hasApk(release, lite)
                 }.sortedWith { x, y -> UpdateVersion.compare(y.optString("tag_name"), x.optString("tag_name")) }
                 val j = all.firstOrNull() ?: throw IOException("Release yok")
-                if (!checkPreviews) sp.edit().putLong("last", now).apply()
+                sp.edit().putLong("last", now).apply()
                 val tag = j.getString("tag_name")
                 if (UpdateVersion.compare(tag, cur) <= 0) {   // same or older release: automatic check stays silent; a manual check shows the change log with no download button
                     if (!force) return@Thread
@@ -69,11 +65,6 @@ object UpdateCheck {
                             .setTitle("Güncel: $cur")
                             .setView(changeView(a, cur, all))
                             .setPositiveButton("Kapat", null)
-                            .apply {
-                                if (!includePreviews) setNeutralButton("Ön sürümleri kontrol et") { _, _ ->
-                                    check(a, force = true, checkPreviews = true, onMsg = onMsg)
-                                }
-                            }
                             .show()
                     }
                     return@Thread
@@ -85,7 +76,7 @@ object UpdateCheck {
                 a.runOnUiThread {
                     if (a.isFinishing || a.isDestroyed) return@runOnUiThread
                     AppPal.dlg(a).kind("update")
-                        .setTitle(if (j.optBoolean("prerelease")) "Ön sürüm: $tag" else "Yeni sürüm: $tag")
+                        .setTitle("Yeni sürüm: $tag")
                         .setView(changeView(a, cur, all))
                         .setPositiveButton("İndir") { _, _ ->
                             download(a, dl, dlSize, tag, apk, assets, lite)
@@ -93,8 +84,7 @@ object UpdateCheck {
                         .setNegativeButton("Sonra", null)
                         .setNeutralButton("Bu sürümü atla") { _, _ ->
                             sp.edit().putString("skip", tag).apply()
-                            val action = if (checkPreviews && !UpdateVersion.isPreview(cur)) "Check for updates > Ön sürümleri kontrol et" else "Check for updates"
-                            Lm.snack(a, "$tag atlandı (Ayarlar > $action)", Toast.LENGTH_LONG)
+                            Lm.snack(a, "$tag atlandı (Ayarlar > Check for updates)", Toast.LENGTH_LONG)
                         }
                         .show()
                 }
@@ -146,7 +136,6 @@ object UpdateCheck {
                 val date = o.optString("published_at").take(10)
                 text = buildString {
                     append(tag)
-                    if (o.optBoolean("prerelease")) append("  ·  Ön sürüm")
                     if (latest) append("  ·  Son güncelleme")
                     if (installed) append("  ·  Kurulu")
                     if (date.isNotEmpty()) append("\n").append(date)

@@ -1,14 +1,12 @@
 package com.lanshare.app.core
 
 internal object UpdateVersion {
-    // The nonnumeric prefix keeps older stable updaters from mistaking a preview for a stable release.
+    // Installed legacy preview APKs still need to compare against stable releases.
     private val preview = Regex("preview-v([0-9]+\\.[0-9]+)-([0-9]+)-([0-9]+)(?:-[0-9a-f]+)?(?:-lite)?")
     private val stableTag = Regex("v?[0-9]+(?:\\.[0-9]+)+")
 
-    fun isPreview(version: String) = preview.matches(version)
-
-    fun accepts(tag: String, draft: Boolean, prerelease: Boolean, includePreviews: Boolean): Boolean =
-        !draft && if (prerelease) includePreviews && isPreview(tag) else stableTag.matches(tag)
+    fun accepts(tag: String, draft: Boolean, prerelease: Boolean): Boolean =
+        !draft && !prerelease && stableTag.matches(tag)
 
     /** Preview runs follow their base stable release and precede the next stable version. */
     fun compare(left: String, right: String): Int {

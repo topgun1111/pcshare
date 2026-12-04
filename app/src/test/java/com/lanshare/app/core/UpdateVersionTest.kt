@@ -19,18 +19,15 @@ class UpdateVersionTest {
         }
         assertEquals(0, UpdateVersion.compare("preview-v2.539-10-16", "preview-v2.539-10-16-a4df928-lite"))
         assertEquals(0, UpdateVersion.compare("v2.539", "2.539-a4df928-lite"))
-        assertTrue(UpdateVersion.isPreview("preview-v2.539-10-16-a4df928-lite"))
-        assertFalse(UpdateVersion.isPreview("2.539-a4df928-lite"))
     }
 
-    @Test fun filtersPreviewAndDraftReleases() {
+    @Test fun acceptsOnlyPublishedStableReleases() {
         val preview = "preview-v2.539-1-1"
-        assertTrue(UpdateVersion.accepts(preview, false, true, true))
-        assertFalse(UpdateVersion.accepts(preview, false, true, false))
-        assertFalse(UpdateVersion.accepts(preview, true, true, true))
-        assertFalse(UpdateVersion.accepts(preview, false, false, true))
-        assertFalse(UpdateVersion.accepts("v2.539", false, true, true))
-        assertTrue(UpdateVersion.accepts("v2.539", false, false, false))
-        assertFalse(UpdateVersion.accepts("", false, false, true))
+        assertFalse(UpdateVersion.accepts(preview, draft = false, prerelease = true))
+        assertFalse(UpdateVersion.accepts(preview, draft = false, prerelease = false))
+        assertFalse(UpdateVersion.accepts("v2.539", draft = true, prerelease = false))
+        assertFalse(UpdateVersion.accepts("v2.539", draft = false, prerelease = true))
+        assertTrue(UpdateVersion.accepts("v2.539", draft = false, prerelease = false))
+        assertFalse(UpdateVersion.accepts("", draft = false, prerelease = false))
     }
 }

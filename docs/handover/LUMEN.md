@@ -1504,7 +1504,7 @@ Home/menu and wallpaper; file browser (compact/list/grid); gallery album home, d
 
 **Current branch — `main`.** The Preview changes are consolidated here. R01–R05 were verified through v2.539, R06–R12 through `b1da1df`, and R13–R16 through `a2e309c`. Continue R17 on Android hardware. Physical-device acceptance and partial-update installation remain pending.
 
-Fetch the current `main` tip before editing and checkpoint active work at least every 15 minutes. Run non-publishing checks before landing changes. Stable releases build from `main`. For an approved prerelease, dispatch **Build APK** on `main` with the **preview** channel.
+Fetch the current `main` tip before editing and checkpoint active work at least every 15 minutes. Run non-publishing checks before landing changes. Build APK publishes stable releases from `main`.
 
 1. Read this §3.9 and the main handover index, inspect current main SHA and relevant code/tests at that SHA (read the original spec sections for the phase). Check newest exact source CI/release before changing anything. Revalidate audit observations against current source; they are not commands to apply blindly.
 2. Work R01 to R17 sequentially in manageable changes. For each phase: identify root cause; make the smallest maintainable fix; write substantive regression tests including invalid/edge cases; run actual local tests possible and syntax/generator/parity/contrast checks as relevant; inspect diff for unrelated changes and security/update regression.

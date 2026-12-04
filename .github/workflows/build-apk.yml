@@ -8,19 +8,13 @@ on:
       - .github/workflows/build-apk.yml
       - tools/android-startup-smoke.sh
   workflow_dispatch:
-    inputs:
-      channel:
-        description: Release channel
-        type: choice
-        options: [stable, preview]
-        default: stable
 
 permissions:
   contents: write
   actions: write   # needed by the cleanup job (delete old run logs)
 
 concurrency:
-  # Both channels install over the same packages and use the same minute-based versionCode.
+  # Serialise stable publishing so both editions share the next version and versionCode.
   group: ${{ github.event_name == 'pull_request' && format('android-release-check-{0}', github.event.pull_request.number) || 'publish-android-release' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -33,33 +27,22 @@ jobs:
       ver: ${{ steps.ver.outputs.ver }}
       tag: ${{ steps.ver.outputs.tag }}
       code: ${{ steps.ver.outputs.code }}
-      preview: ${{ steps.ver.outputs.preview }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - name: Sürüm
         id: ver
-        env:
-          CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'stable' }}
         run: |
           # VERSION = major (2). Next version = highest existing v<major>.<n> tag + 1; first one is v<major>.0
           MAJOR=$(tr -d '[:space:]' < VERSION 2>/dev/null || echo 2)
           MAJOR=${MAJOR%%.*}
           git fetch --tags --force -q || true
           LAST=$(git tag -l "v${MAJOR}.*" | sed -E "s/^v${MAJOR}\.//" | grep -E '^[0-9]+$' | sort -n | tail -1)
-          if [ "$CHANNEL" = preview ]; then
-            PREVIEW=true
-            TAG="preview-v$MAJOR.${LAST:-0}-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-            VER="$TAG"
-          else
-            PREVIEW=false
-            if [ -z "$LAST" ]; then MINOR=0; else MINOR=$((LAST+1)); fi
-            VER="$MAJOR.$MINOR"
-            TAG="v$VER"
-          fi
+          if [ -z "$LAST" ]; then MINOR=0; else MINOR=$((LAST+1)); fi
+          VER="$MAJOR.$MINOR"
+          TAG="v$VER"
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "preview=$PREVIEW" >> "$GITHUB_OUTPUT"
           echo "code=$(( ($(date -u +%s) - 1767225600) / 60 ))" >> "$GITHUB_OUTPUT"
 
   # Build both editions on one runner so the release can use the APKs directly.
@@ -191,7 +174,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prep.outputs.tag }}
-          PREVIEW: ${{ needs.prep.outputs.preview }}
         run: |
           python3 tools/apk_delta.py --self-test
           mkdir -p patches
@@ -199,9 +181,10 @@ jobs:
           trap 'rm -rf "$TMP"' EXIT
           STABLE_BASES=$(gh release list --exclude-drafts --exclude-pre-releases --limit 10 --json tagName |
             jq -r '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+$"))] | .[:3][]')
-          PREVIEW_BASES=$(gh release list --exclude-drafts --limit 30 --json tagName,isPrerelease |
+          # Keep delta upgrades available to users migrating from the retired preview channel.
+          LEGACY_PREVIEW_BASES=$(gh release list --exclude-drafts --limit 30 --json tagName,isPrerelease |
             jq -r '[.[] | select(.isPrerelease) | .tagName | select(test("^preview-v[0-9]+\\.[0-9]+-[0-9]+-[0-9]+$"))] | .[:3][]')
-          BASES="$STABLE_BASES $PREVIEW_BASES"
+          BASES="$STABLE_BASES $LEGACY_PREVIEW_BASES"
           for BASE in $BASES; do
             for EDITION in full lite; do
               SUFFIX=""
@@ -215,13 +198,6 @@ jobs:
               fi
             done
           done
-          if [ "$PREVIEW" = true ]; then
-            for EDITION in full lite; do
-              if ! compgen -G "patches/*-$EDITION.patch" > /dev/null; then
-                echo "::error::No verified $EDITION patch for $TAG"; exit 1
-              fi
-            done
-          fi
           ls -lh patches
 
       # Release notes = TOP "## " section of CHANGELOG.md (shown by the app's update dialog before the download button).
@@ -250,7 +226,7 @@ jobs:
         with:
           body_path: release-notes.md
           draft: true   # invisible to the app until BOTH APKs are attached (published by the next step)
-          prerelease: ${{ needs.prep.outputs.preview }}
+          prerelease: false
           tag_name: ${{ needs.prep.outputs.tag }}
           name: LANShare ${{ needs.prep.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -276,20 +252,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prep.outputs.tag }}
-          PREVIEW: ${{ needs.prep.outputs.preview }}
         run: |
           N=$(gh release view "$TAG" --json assets -q '[.assets[].name | select(. == "LANShare-'"$TAG"'.apk" or . == "LANShare-'"$TAG"'-lite.apk")] | length')
           if [ "$N" != "2" ]; then echo "::error::release $TAG has $N of 2 APKs - not publishing"; exit 1; fi
-          if [ "$PREVIEW" = true ]; then
-            gh release edit "$TAG" --draft=false --prerelease --latest=false
-          else
-            gh release edit "$TAG" --draft=false --prerelease=false --latest
-          fi
+          gh release edit "$TAG" --draft=false --prerelease=false --latest
 
   # Cleanup deletes run logs and any leftover artifacts older than 7 days
   cleanup:
     needs: [prep, build]
-    if: always() && github.event_name != 'pull_request' && needs.prep.outputs.preview == 'false'
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Delete logs and artifacts older than 7 days
