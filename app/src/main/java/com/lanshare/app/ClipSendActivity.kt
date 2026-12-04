@@ -1,7 +1,6 @@
 package com.lanshare.app
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -12,22 +11,22 @@ import android.widget.Toast
 import com.lanshare.app.core.Peer
 
 /**
- * Invisible one-shot sender. Started by
- *  - the Quick Settings tile, the notification "Clipboard" button and the launcher / Direct Share shortcuts (action [TextSend.ACT_SEND]): sends the CLIPBOARD,
- *  - the share sheet (ACTION_SEND text/plain): sends the shared text.
- * Target: the shortcut's device ("to" / EXTRA_SHORTCUT_ID), else the default device, else the only online device, else a short picker.
- * It is an activity (not a service) because Android 10+ lets only the focused app read the clipboard.
+ * Forwards Android text shares to Messages. The explicit Quick Settings clipboard action
+ * waits for window focus before reading the clipboard and sending it.
  */
 class ClipSendActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
-    private var shared: String? = null
     private var to: String? = null
     private var started = false
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val i = intent
-        if (i?.action == Intent.ACTION_SEND) shared = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        if (i?.action != TextSend.ACT_SEND) {
+            SharedMessage.textFrom(i)?.let { SharedMessage.openDraft(this, it) }
+            finish()
+            return
+        }
         to = (i?.getStringExtra(Intent.EXTRA_SHORTCUT_ID)?.takeIf { it.startsWith("peer:") }?.removePrefix("peer:")
             ?: i?.getStringExtra("to"))?.takeIf { it.isNotEmpty() }
         TextSend.ensureRunning(this)   // process was killed: bring discovery back
@@ -35,9 +34,9 @@ class ClipSendActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || started) return
+        if (!hasFocus || started || isFinishing) return
         started = true
-        val t = shared?.takeIf { it.isNotBlank() } ?: readClip()
+        val t = readClip()
         if (t == null) { say("Clipboard is empty"); finish(); return }
         go(t, 0)
     }

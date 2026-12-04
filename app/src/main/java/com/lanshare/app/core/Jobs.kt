@@ -184,6 +184,8 @@ object Jobs {
     fun converterIp(): String {
         val ips = LinkedHashSet<String>()
         convIp?.let { ips.add(it) }
+        ips.addAll(Cfg.pcPrintHosts())
+        ips.addAll(Cfg.pins())
         for (p in Core.disc.list()) { ips.add(p.ip); ips.addAll(p.ips) }
         try { val a = Cfg.smb(); for (k in 0 until a.length()) a.optJSONObject(k)?.optString("host")?.takeIf { it.isNotEmpty() }?.let { ips.add(Smb.split(it).first) } } catch (_: Exception) {}
         val res = java.util.concurrent.ConcurrentHashMap<String, String>()   // ip -> "ok" | "old" | "noengine"
@@ -227,6 +229,7 @@ object Jobs {
     /** (address, display name) of the PC to print on. */
     internal fun printTarget(dev: String): Pair<String, String> = when {
         dev == "local" -> throw BadReq("choose the PC to print on")
+        dev.startsWith(PcPrintDiscovery.PREFIX) -> PcPrintDiscovery.target(dev)
         dev.startsWith("smb:") -> {
             val c = Smb.cfg(dev) ?: throw IOException("that SMB share was removed")
             Smb.split(c.getString("host")).first to c.optString("name").ifEmpty { c.getString("host") }

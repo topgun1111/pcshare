@@ -114,6 +114,16 @@ object Cfg {
     @Synchronized fun clipSync(): Boolean = obj.optBoolean("clip_sync", false)
     @Synchronized fun setClipSync(v: Boolean) { obj.put("clip_sync", v); save() }
 
+    /** PC Print servers are separate from file-sharing hosts. */
+    @Synchronized fun pcPrintHosts(): List<String> {
+        val a = obj.optJSONArray("pc_print_hosts") ?: return emptyList()
+        return (0 until a.length()).map { a.optString(it) }
+    }
+    @Synchronized fun addPcPrintHost(ip: String, max: Int) {
+        val old = pcPrintHosts()
+        if (ip !in old && old.size < max) { obj.put("pc_print_hosts", JSONArray(old + ip)); save() }
+    }
+
     /** Wi-Fi printers this device has found (kept across restarts / sleep, so they are still offered when mDNS is silent with the screen off). */
     @Synchronized fun printerCache(): JSONArray = obj.optJSONArray("wifi_printers") ?: JSONArray()
     @Synchronized fun setPrinterCache(a: JSONArray) { obj.put("wifi_printers", a); save() }

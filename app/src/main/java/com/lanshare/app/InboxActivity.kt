@@ -108,7 +108,7 @@ internal object CodeGuess {
  * a slightly different tint on every other message; each message has its own Copy action; Markdown is rendered; code (fenced or pasted) is a card with
  * a language label, line numbers, syntax colours and its own Copy button; long code starts collapsed.
  * Tap a message = copy it, long-press = copy / copy code / open link / view as code or text / share / delete. The device line chooses the default target of
- * text sharing (share-sheet entry, Direct Share, Quick Settings tile, notification quick-reply); the menu holds the Auto-copy and Clipboard-sync switches.
+ * text sharing. Android shares populate the composer; the menu holds the Auto-copy and Clipboard-sync switches.
  */
 class InboxActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
@@ -211,8 +211,29 @@ class InboxActivity : Activity() {
         root.addView(row)
 
         setContentView(root)
+        if (b == null) acceptDraft(intent)
+        else b.getString(DRAFT_STATE)?.let { draft -> input.setText(draft); input.setSelection(input.length()) }
         com.lanshare.app.ops.JobOverlay.install(this)   // progress bubble for background jobs while this screen is open
         refresh()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        acceptDraft(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(DRAFT_STATE, input.text.toString())
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun acceptDraft(intent: Intent?) {
+        val shared = intent?.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        if (input.length() > 0) input.append("\n\n")
+        input.append(shared)
+        input.setSelection(input.length())
     }
 
     override fun onResume() {
@@ -318,18 +339,23 @@ class InboxActivity : Activity() {
     }
 
     private fun sendTyped() {
-        val t = input.text.toString().trim()
+        val draft = input.text.toString()
+        val t = draft.trim()
         if (t.isEmpty()) { toast("Type something first"); return }
         val peer = TextSend.target()
-        if (peer != null) { sendTo(t, peer.id); return }
+        if (peer != null) { sendTo(t, peer.id, draft); return }
         val on = TextSend.online()
         if (on.isEmpty()) { toast("No device found yet"); return }
-        chooseTarget { id -> sendTo(t, id) }   // several devices and no default: ask once
+        chooseTarget { id -> sendTo(t, id, draft) }   // several devices and no default: ask once
     }
 
-    private fun sendTo(t: String, id: String) {
+    private fun sendTo(t: String, id: String, draft: String) {
         TextSend.send(t, id) { err, name ->
-            if (err != null) toast(err) else { input.setText(""); toast("Sent to $name") }
+            if (err != null) toast(err)
+            else {
+                if (input.text.toString() == draft) input.setText("")
+                toast("Sent to $name")
+            }
         }
     }
 
@@ -615,6 +641,7 @@ class InboxActivity : Activity() {
     }
 
     private companion object {
+        const val DRAFT_STATE = "message_draft"
         const val REQUEST_ATTACH_FILES = 2917
         const val CAP_LINES = 30   // code blocks longer than this start collapsed ("Show all N lines")
     }

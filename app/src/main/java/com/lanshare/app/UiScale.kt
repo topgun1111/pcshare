@@ -16,8 +16,9 @@ object UiScale {
     fun iface(c: Context): Int = c.getSharedPreferences(P, Context.MODE_PRIVATE).getInt("iface", 100).coerceIn(MIN, MAX)
     fun text(c: Context): Int = c.getSharedPreferences(P, Context.MODE_PRIVATE).getInt("text", 100).coerceIn(MIN, MAX_TEXT)
     /** Honor enlarged system text without multiplying the two scales or changing the user's normal smaller setting. */
+    fun systemText(): Int = Math.round(android.content.res.Resources.getSystem().configuration.fontScale * 100f).coerceIn(MIN, MAX_TEXT)
     fun effectiveText(c: Context): Int {
-        val system = Math.round(android.content.res.Resources.getSystem().configuration.fontScale * 100f).coerceIn(MIN, MAX_TEXT)
+        val system = systemText()
         return if (system > 100) maxOf(text(c), system) else text(c)
     }
     /** Text factor for natively painted text (file list, bars, drawer): those paints use px = dp * density and ignore fontScale, so Settings -> Text size is multiplied in here. */

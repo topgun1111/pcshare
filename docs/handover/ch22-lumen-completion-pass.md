@@ -1,6 +1,6 @@
 # Handover chapter file - ch22-lumen-completion-pass
 
-> **CURRENT STATE — 2026-11-28:** [v2.534](https://github.com/topgun1111/pcshare/releases/tag/v2.534), app commit `178e488`, [CI 46070636431](https://github.com/topgun1111/pcshare/actions/runs/46070636431) passed existing CI, full/lite APK and patch/release checks. This chapter records shipped implementation history only. A subsequent detailed source audit reopened conformance gaps. **Current tasks and Work continuation: [LUMEN.md §3.9](LUMEN.md#39-canonical-remaining-work-ledger--detailed-source-audit-and-work-handover-2026-11-28), starting R01 contrast correction.** Device acceptance is outstanding; earlier session status notes are historical.
+> **CURRENT STATE — 2026-11-28:** [v2.534](https://github.com/topgun1111/pcshare/releases/tag/v2.534), app commit `178e488`, [CI 46070636431](https://github.com/topgun1111/pcshare/actions/runs/46070636431) passed existing CI, full/lite APK and patch/release checks. This chapter records shipped implementation history only. A subsequent detailed source audit reopened conformance gaps. **Current tasks and Work continuation: [LUMEN.md §3.9](LUMEN.md#39-canonical-remaining-work-ledger--detailed-source-audit-and-work-handover-2026-11-28), starting at R17 physical-device acceptance.** Device acceptance is outstanding; earlier session status notes are historical.
 
 > Part of `HANDOVER_READ_BEFORE_CODE.md` (slim index at the project root). Split out 2026-11-13; content unchanged. Read only what the task needs (grep / `sed -n`).
 
@@ -148,3 +148,27 @@
 - Source `14bc9fc`, [release v2.539](https://github.com/topgun1111/pcshare/releases/tag/v2.539), [CI 46095426193](https://github.com/topgun1111/pcshare/actions/runs/46095426193). Both APK editions, selected JVM tests and six verified delta patches passed.
 - Native managed buttons use the generated tonal stops and platform hover, focus and press states. Busy and error feedback reuse the original view, action, label and layout. The manual indexing action and the storage scan retry display state feedback without changing their callbacks.
 - Chromium exercised loading transitions, restoring prior disabled state and the existing listener, button layout, keyboard focus and Reduce motion. The local execution environment became unavailable during the build; GitHub Actions completed verification. Native touch, keyboard and button rendering remain physical-device checks.
+
+
+## 2026-11-28 - R13 secure viewer checkpoint
+
+- Vault player maps Media3's seek accent and time labels to Lumen. Vault PDF keeps its rendered pages on a black stage with density-aware spacing. The changes leave the secure window flags, playback and Vault document streams in place.
+- The screen audit found the standard viewers, Storage Analyzer, Print Live and Inbox already use the shared UI roles. Print Log tabs now expose their selected state and focus, and the unused line above those tabs is removed. Branch compilation and physical-device checks are tracked in the canonical ledger.
+
+
+## 2026-11-28 - R14 notifications and terminal
+
+- Existing terminal schemes use xterm's 4.5:1 contrast floor. Chromium rendered black, blue, magenta and a true-color sample in each scheme, with minimum ratios of 4.95, 4.82 and 4.55 respectively. Terminal options and text-size buttons gain explicit labels and the colour buttons expose their selected state.
+- PC transfer notifications reuse the edition accent and classify active versus finished jobs. Main and foreground-service notification categories follow the work state. Device notification rendering and TalkBack remain pending.
+
+
+## 2026-11-28 - R15 token baseline
+
+- Branch and release CI now reject growth in raw page CSS categories, new unapproved direct native color or fixed animation literals, inline vector paths and literal TextView sizes. Document/media colors, functional loops and existing theme exceptions are recorded in the ledger.
+- Moved four spacing values onto equivalent shared tokens. Restore and Rendering performance use shared dialog roles and both dialog audits now gate CI. The strict-mode pass and two negative cases were exercised locally.
+
+
+## 2026-11-28 - R16 backdrop, snapshots and list lifecycle
+
+- Discard inactive RenderNode recordings, reuse draw coordinates, scope each pending viewer snapshot to the launching intent and expire unused captures. Secure windows use the immediate fallback. List destruction now cancels workers and drops retained thumbnails. The previous Vault session's worker results are ignored after locking or unlocking.
+- R17 still needs native Android device evidence for memory, frame timing, foldable handling, TalkBack, secure rendering and APK installation. Start with both APK editions and the supported update bases in chapter 5.10.

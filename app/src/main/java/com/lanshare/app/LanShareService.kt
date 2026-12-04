@@ -1,6 +1,7 @@
 package com.lanshare.app
 
 import android.app.*
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Environment
@@ -43,9 +44,16 @@ class LanShareService : Service() {
     }
 
     companion object {
+        private const val CHANNEL = "lanshare"
         @Volatile private var inst: LanShareService? = null
         /** Re-posts the foreground notification now (clears the inline "Send text" box after a send). Safe from any thread. */
         fun refresh() { val s = inst ?: return; s.ui.post { s.repost() } }
+
+        fun notificationsEnabled(context: Context): Boolean {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            return manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26 ||
+                manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
+        }
     }
 
     private fun repost() {
@@ -61,10 +69,9 @@ class LanShareService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
             android.os.Process.killProcess(android.os.Process.myPid()); return START_NOT_STICKY
         }
-        val ch = "lanshare"
         if (Build.VERSION.SDK_INT >= 26)
             getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(NotificationChannel(ch, NoteTint.appName, NotificationManager.IMPORTANCE_LOW))
+                .createNotificationChannel(NotificationChannel(CHANNEL, NoteTint.appName, NotificationManager.IMPORTANCE_LOW))
         try { val (run, done, total) = com.lanshare.app.core.ImgSearch.progress(); lastNote = noteKey(run, done, total); startForeground(1, buildNote(run, done, total)) }
         catch (e: Exception) {   // ForegroundServiceStartNotAllowedException etc.: keep running as a normal service rather than crash
             com.lanshare.app.core.ErrorLog.exception("Foreground service", e)
@@ -116,8 +123,9 @@ class LanShareService : Service() {
     /** The one foreground notification: shows scan progress while a picture scan runs, so the scan is covered by a visible foreground service. */
     private fun buildNote(scanning: Boolean, done: Int, total: Int): android.app.Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val b = NotificationCompat.Builder(this, "lanshare")
+        val b = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         b.setColor(NoteTint.lite(this))   // lite: mor bildirim rengi
         // text sharing: type here (inline box) -> default device, or send the clipboard; both without opening the app
         val tgt = try { TextSend.defaultName() ?: (if (com.lanshare.app.core.Cfg.defTarget().isEmpty()) "ask each time" else "offline device") } catch (_: Throwable) { "device" }
@@ -132,6 +140,7 @@ class LanShareService : Service() {
         b.addAction(R.drawable.ic_notification, "Stop",
             PendingIntent.getService(this, 1, Intent(this, LanShareService::class.java).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE))
         val jobs = try { com.lanshare.app.ops.JobView.running() } catch (_: Exception) { emptyList() }
+        b.setCategory(if (jobs.isNotEmpty() || scanning) NotificationCompat.CATEGORY_PROGRESS else NotificationCompat.CATEGORY_SERVICE)
         if (jobs.isNotEmpty()) {   // copy / zip / print ... running in the background: progress stays visible when the app is not on screen
             val pct = com.lanshare.app.ops.JobView.overallPct(jobs)
             b.setContentTitle(if (jobs.size == 1) jobs[0].label else "${jobs.size} tasks running")

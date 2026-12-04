@@ -34,13 +34,14 @@ object PcPictures {
         val ep = Jobs.ep(dev)
         if (own.isNotEmpty()) {
             val p = vnorm(own)
-            try { if (ep.stat(p).optBoolean("dir", true)) return p } catch (_: Exception) {}
+            try { if (ep.stat(p).optBoolean("dir", true)) return p } catch (_: NotFound) {}
             throw NotFound("The Pictures folder you set ($p) was not found on ${c.optString("name")}")
         }
         if (!fresh) found[dev]?.let { return it }
         val hits = ArrayList<String>()
         val shares = ep.ls("/").filter { it.dir }.map { it.name }.filter { !it.equals("IPC$", true) && !it.equals("print$", true) && !it.equals("ADMIN$", true) }
-        fun kids(p: String): List<com.lanshare.app.core.Item> = try { ep.lsFast(p).filter { it.dir } } catch (_: Exception) { emptyList() }
+        fun kids(p: String): List<com.lanshare.app.core.Item> = try { ep.lsFast(p).filter { it.dir } }
+            catch (_: Denied) { emptyList() } catch (_: NotFound) { emptyList() }
         // 1. a share that IS the Pictures folder (or has one at its top)
         for (s in shares) {
             if (low(s).trimEnd('$') in NAMES) { hits.add("/$s"); continue }
@@ -81,7 +82,11 @@ object PcPictures {
         while (stack.isNotEmpty()) {
             val d = stack.removeLast()
             if (++seen > MAX_FOLDERS || System.currentTimeMillis() > end) { cut = true; break }
-            val list = try { ep.lsFast(d) } catch (_: Exception) { continue }
+            // Do not cache an empty gallery when the Pictures root is unreachable.
+            // A protected/deleted subfolder can be skipped; transport failures must surface.
+            val list = try { ep.lsFast(d) }
+                catch (e: Denied) { if (d == root) throw e else continue }
+                catch (e: NotFound) { if (d == root) { found.remove(dev); throw e } else continue }
             var a: A? = null
             for (i in list) {
                 if (i.name.startsWith(".")) continue
