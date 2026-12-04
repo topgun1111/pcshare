@@ -291,4 +291,38 @@ class VaultRestoreTest {
         assertFalse(source.exists())
         assertEquals(1, st.list(null).size)
     }
+
+    @Test fun changedRestoreDestinationIsNeverOverwrittenOrReused() {
+        val (vol, st) = newVault()
+        val dir = tmp.newFolder().canonicalFile
+        val content = bytes(1000, 1)
+        val other = bytes(1000, 2)
+        val source = File(dir, "photo.jpg").apply { writeBytes(content) }
+        val node = st.lockFile(source, null)
+        val part = File(dir, ".vault-" + java.util.UUID.randomUUID() + ".lsvpart")
+        VaultRestoreCheckpoint(node.id, part.absolutePath, source.absolutePath).save(st)
+        source.writeBytes(other)
+        val reopened = reopen(vol, st)
+        val result = VaultRestore.run(reopened, listOf(node.id), dir)
+        assertEquals(1, result.restored)
+        assertArrayEquals(other, source.readBytes())
+        assertArrayEquals(content, File(dir, "photo (2).jpg").readBytes())
+    }
+
+    @Test fun stagingNamesAreHiddenWithoutHidingRegularFiles() {
+        val name = ".vault-" + java.util.UUID.randomUUID() + ".lsvpart"
+        assertTrue(VaultGuard.isVaultName("/Download/" + name))
+        assertFalse(VaultGuard.visible(name))
+        assertTrue(VaultGuard.visible("normal.lsvpart"))
+    }
+
+    @Test fun tamperedTransferJournalFailsClosed() {
+        val (_, st) = newVault()
+        VaultTransferJournal.new("copy", listOf("/private/file.jpg")).save(st)
+        val f = File(st.root, "transfer.enc")
+        val data = f.readBytes()
+        data[data.lastIndex] = (data.last().toInt() xor 1).toByte()
+        f.writeBytes(data)
+        assertThrows(java.security.GeneralSecurityException::class.java) { VaultTransferJournal.read(st) }
+    }
 }

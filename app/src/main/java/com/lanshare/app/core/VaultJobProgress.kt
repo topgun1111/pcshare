@@ -98,6 +98,10 @@ internal fun vaultProblem(error: Exception): String {
             "The file could not be verified. Its source copy was kept."
         reason.startsWith("could not remove original") ->
             "The verified vault copy was saved, but the original could not be removed."
+        reason.contains("checkpoint") || reason.contains("cleanup failed") -> 
+            "Vault recovery could not be saved or cleaned up. Check storage and resume after unlocking."
+        reason == "source is missing; check its location" -> 
+            "A source is missing. Check whether it was already moved or removed before resuming."
         reason == "no such item" || reason.contains("ENOENT") ->
             "An item disappeared before it could be processed."
         reason == "cannot create the destination folder" || reason == "could not move the file into place" ->

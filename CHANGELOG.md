@@ -11,7 +11,8 @@
 
 ### Added
 - Recover interrupted move, copy and restore operations after unlocking; see completed and remaining selections and choose Resume or Discard recovery.
-- Save encrypted transfer checkpoints and clean up recorded incomplete restore files when unlocking.
+- Save encrypted transfer checkpoints and automatically clean up recorded incomplete restore files at app startup or unlock.
+- Open recovery directly from a cancelled or failed vault progress card. Hide unfinished restore staging files from network and file-manager access.
 - Keep background vault jobs covered by the existing foreground service and a temporary wake lock.
 
 ### Fixed

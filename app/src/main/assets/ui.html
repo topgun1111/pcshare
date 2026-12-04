@@ -6717,7 +6717,7 @@ function lvEnd(id,j){if(j.vaultTransfer&&j.state==='error'&&!LVS&&$('#sheet').st
   L.h.textContent=ok?'✅ Done':j.state==='cancel'?'Cancelled':'⚠ Failed';
   const pct=jobPct(j);L.fill.style.width=Math.max(0,pct)+'%';L.fill.parentNode.classList.remove('ind');if(L.fill.parentNode)L.fill.parentNode.classList.toggle('ok',ok);if(!ok)L.fill.style.background=j.state==='cancel'?'var(--mut)':'var(--err)';
   L.pc.textContent=pct<0?'':pct+'%';L.now.style.display='none';
-  L.sub.style.display='';L.sub.textContent=ok?(j.note||'')+(j.bytes&&!j.vaultTransfer&&el>=1&&j.total>1?(j.note?' · ':'')+fmt(j.total)+' in '+durTxt(el)+' · avg '+fmt(j.total/el)+'/s':(j.note?'':'Finished in '+durTxt(el))):(j.error||'');
+  L.sub.style.display='';L.sub.textContent=ok?(j.note||'')+(j.bytes&&!j.vaultTransfer&&el>=1&&j.total>1?(j.note?' · ':'')+fmt(j.total)+' in '+durTxt(el)+' · avg '+fmt(j.total/el)+'/s':(j.note?'':'Finished in '+durTxt(el))):(j.error||j.note||'');
   if(!ok&&j.state==='error')L.sub.style.color='var(--err)';
   if(!ok&&j.detail){const bx=E('div','');bx.style.cssText='margin:2px 0 var(--sp-1)';const tg=E('button','tbtn','Details');tg.style.cssText='font-size:var(--fs-12);padding:2px var(--sp-2)';const pre=E('div','');pre.style.cssText='display:none;font-size:var(--fs-11);color:var(--mut);word-break:break-word;margin-top:var(--sp-1);white-space:pre-wrap;user-select:text';pre.textContent=j.detail;tg.onclick=()=>{pre.style.display=pre.style.display==='none'?'block':'none'};bx.append(tg,pre);L.grid.before(bx)}
   lvCells(L,[['t',j.vaultTransfer?'Processed':j.bytes?'Transferred':'Items',j.vaultTransfer&&j.total<=0?'':j.bytes?fmt(ok?j.total:j.done)+' of '+fmt(j.total):j.done+' of '+j.total],['s','Speed',''],['e','Time left',''],
@@ -6726,6 +6726,8 @@ function lvEnd(id,j){if(j.vaultTransfer&&j.state==='error'&&!LVS&&$('#sheet').st
   lvProblems(L,j);
   L.cx.style.display='none';L.hide.textContent='Close';L.hide.className='tbtn fill';
   L.hide.onclick=()=>{const o=$('#sheet');o.style.display='none';o.onclick=null};
+  if(!ok&&j.vaultTransfer){const vr=E('button','tbtn fill','Vault recovery');
+    vr.onclick=()=>{L.hide.onclick();vaultRecover(true)};L.hide.className='tbtn';L.row.insertBefore(vr,L.hide)}
   if(j.state==='error'&&j.retry>0){const rb=E('button','tbtn fill','Retry failed ('+j.retry+')');
     rb.onclick=async()=>{rb.disabled=true;try{const r=await api('POST','/api/printretry?id='+id);L.hide.onclick();watchJob(r.job);track(r.job)}catch(e){rb.disabled=false;toast('\u26a0 '+e.message,5000)}};
     L.hide.className='tbtn';L.row.insertBefore(rb,L.hide)}
@@ -7238,7 +7240,7 @@ let vaultRecoverySeen='',vaultRecoveryShowing=false;
 async function vaultRecover(force=false){
   if(vaultRecoveryShowing||!window.LSAndroid||!LSAndroid.vaultRecoveryInfo)return;
   let raw;try{raw=LSAndroid.vaultRecoveryInfo()}catch(e){return}
-  if(!raw){if(force)toast('No interrupted vault operation is available',3000);return}
+  if(!raw){vaultRecoverySeen='';if(force)toast('No interrupted vault operation is available',3000);return}
   let q;try{q=JSON.parse(raw)}catch(e){return}
   if(!force&&(q.id===vaultRecoverySeen||$('#dlg').style.display==='flex'||$('#sheet').style.display==='flex'))return;
   vaultRecoverySeen=q.id;vaultRecoveryShowing=true;

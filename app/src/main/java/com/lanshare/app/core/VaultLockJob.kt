@@ -7,7 +7,6 @@ import com.lanshare.app.core.vault.VaultGuard
 import java.io.IOException
 import java.io.File
 import java.util.concurrent.CancellationException
-import java.util.UUID
 
 /** "Lock" from the file manager: encrypts this phone's selected files/folders into the unlocked vault (root level), then removes the originals.
  *  The job text is neutral (no names / paths anywhere: label, cur, problems, error) so progress cards and notifications leak nothing. */
@@ -24,7 +23,7 @@ object VaultLockJob {
         if (files.isEmpty()) return "bad"
         val roots = files.distinctBy { it.absolutePath }.filter { f -> files.none { other ->
             other != f && other.isDirectory && f.absolutePath.startsWith(other.absolutePath.trimEnd('/') + "/") } }
-        return VaultTransferJobs.start(st, if (removeOriginal) "move" else "copy", roots.map { it.absolutePath })
+        return VaultTransferJobs.start(st, if (removeOriginal) "move" else "copy", roots.map { it.absolutePath }, paths.size - files.size)
     }
 
     private fun sizes(file: File, progress: VaultJobProgress): Sequence<Long> = sequence {

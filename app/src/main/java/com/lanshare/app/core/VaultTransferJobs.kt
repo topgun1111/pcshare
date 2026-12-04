@@ -7,7 +7,7 @@ import java.util.UUID
 /** One recoverable vault transfer at a time; no private paths in UI or notifications. */
 internal object VaultTransferJobs {
     @Volatile private var active = false
-    @Synchronized fun start(st: VaultStore, kind: String, items: List<String>): String {
+    @Synchronized fun start(st: VaultStore, kind: String, items: List<String>, unavailable: Int = 0): String {
         if (active) return "busy"
         if (!st.isOpen) return "locked"
         return try {
@@ -15,7 +15,7 @@ internal object VaultTransferJobs {
             val j = VaultTransferJournal.new(kind, items)
             if (j.pending.isEmpty()) return "bad"
             j.save(st)
-            launch(st, j, false)
+            launch(st, j, false, unavailable)
         } catch (_: Exception) { "recovery-error" }
     }
     @Synchronized fun info(): String {
@@ -51,11 +51,15 @@ internal object VaultTransferJobs {
             "ok"
         } catch (_: Exception) { "recovery-error" }
     }
-    private fun launch(st: VaultStore, j: VaultTransferJournal, retry: Boolean): String {
+    private fun launch(st: VaultStore, j: VaultTransferJournal, retry: Boolean, unavailable: Int = 0): String {
         val jid = UUID.randomUUID().toString().replace("-", "").take(8)
         val label = when (j.kind) { "restore" -> "Restore from vault"; "copy" -> "Copy to vault"; else -> "Move to vault" }
         Jobs.prune()
         val job = Job(label).apply { vaultTransfer = true; total = 0; cur = "Counting files…" }
+        if (unavailable > 0) {
+            job.failed = unavailable
+            job.addProblem("$unavailable selected item(s) were not accessible or were symbolic links.")
+        }
         active = true
         Jobs.all[jid] = job
         com.lanshare.app.LanShareService.refresh()
