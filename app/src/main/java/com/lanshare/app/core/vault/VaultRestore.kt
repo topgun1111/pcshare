@@ -117,8 +117,36 @@ object VaultRestore {
         if (!(dir.isDirectory || dir.mkdirs())) { dir = fb; dest = File(fb, n.name); if (!(dir.isDirectory || dir.mkdirs())) throw IOException("cannot create the destination folder") }
         val free = try { dir.usableSpace } catch (_: Exception) { 0L }
         if (n.size > 0 && free > 0 && n.size + (5L shl 20) > free) throw IOException("not enough free space")
-        val tmp = File.createTempFile(".vault-", ".lsvpart", dir)
+        VaultRestoreCheckpoint.cleanup(st)
+        val previous = VaultRestoreCheckpoint.read(st)
+        if (previous != null) {
+            if (previous.node != n.id) throw IOException("another restore needs recovery")
+            val saved = File(previous.target)
+            if (safe(saved) && !VaultGuard.isVaultPath(saved.path) && saved.isFile &&
+                saved.canonicalPath == saved.absolutePath && saved.length() == n.size) {
+                val expected = MessageDigest.getInstance("SHA-256")
+                st.open(n.id).use { rd ->
+                    readVaultBytes(rd, { progress(VaultPhase.DECRYPT, it) }) { b, count -> expected.update(b, 0, count) }
+                }
+                if (MessageDigest.isEqual(expected.digest(), sha(saved, progress))) {
+                    progress(VaultPhase.SAVE, 0)
+                    st.delete(n.id)
+                    st.clearTransferRecord("restore-stage")
+                    onFile(saved)
+                    return
+                }
+            }
+            st.clearTransferRecord("restore-stage")
+        }
+        dir = dir.canonicalFile
+        if (VaultGuard.isVaultPath(dir.path)) throw IOException("cannot create the destination folder")
+        val tmp = File(dir, ".vault-" + java.util.UUID.randomUUID() + ".lsvpart")
+        var target = unique(dir, dest.name)
+        var checkpoint = VaultRestoreCheckpoint(n.id, tmp.absolutePath, target.absolutePath)
+        checkpoint.save(st)
+        var renamed = false
         try {
+            if (!tmp.createNewFile()) throw IOException("could not create restore temporary file")
             val md = MessageDigest.getInstance("SHA-256")
             FileOutputStream(tmp).use { o ->
                 st.open(n.id).use { rd ->
@@ -130,16 +158,26 @@ object VaultRestore {
                 o.fd.sync()
             }
             if (tmp.length() != n.size || !MessageDigest.isEqual(md.digest(), sha(tmp, progress))) throw IOException("written copy does not match")
-            val target = synchronized(st) {
+            synchronized(st) {
                 progress(VaultPhase.SAVE, 0)
                 if (st.get(n.id) == null) throw IOException("no such item")
-                val target = unique(dir, dest.name)
+                if (target.exists()) {
+                    target = unique(dir, dest.name)
+                    checkpoint = checkpoint.copy(target = target.absolutePath)
+                    checkpoint.save(st)
+                }
                 if (!tmp.renameTo(target)) throw IOException("could not move the file into place")
+                renamed = true
                 if (n.mtime > 0) target.setLastModified(n.mtime)
                 st.delete(n.id)
-                target
+                st.clearTransferRecord("restore-stage")
             }
             onFile(target)
-        } catch (e: Throwable) { tmp.delete(); throw e }
+        } catch (e: Throwable) {
+            if (!renamed) {
+                try { if (checkpoint.cleanTemp()) st.clearTransferRecord("restore-stage") } catch (_: Exception) { }
+            }
+            throw e
+        }
     }
 }

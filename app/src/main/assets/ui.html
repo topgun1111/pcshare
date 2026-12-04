@@ -7191,6 +7191,8 @@ function vaultToVault(ps){
   S.sel.clear();render();let r='bad';try{r=String(LSAndroid.vaultLock(JSON.stringify(ps)))}catch(e){}
   if(r==='locked'){VPEND=ps;VPT=Date.now();toast('Unlock the vault; your files will be locked right after',4000);return}
   VPEND=null;
+  if(r==='pending'){vaultRecover(true);return}
+  if(r==='busy'||r==='recovery-error'){toast(r==='busy'?'A vault operation is already running':'Could not save vault recovery. No new operation started.',5000);return}
   if(r==='bad')toast('No selected files could be opened for the vault',3500);
   else{toast('Locking '+ps.length+' item(s)...',2500);if(r.indexOf('ok:')===0){const jid=r.slice(3);watchJob(jid);track(jid).then(ok=>{load();if(ok)vaultTrashNote()},()=>load())}}}
 function vaultOpen(){
@@ -7227,9 +7229,32 @@ async function vaultRestore(ps,all){
   if(!await dlg({kind:'warn',title:all?'Restore everything?':'Restore '+n+' item'+(n===1?'':'s')+'?',msg:'Each item goes back to the place it was locked from. Items added from other apps go to Download/Vault restored. The vault copy is removed only after the restored file was checked.',ok:'Restore'}))return;
   let r='bad';try{r=String(LSAndroid.vaultRestore(JSON.stringify(ps)))}catch(e){}
   if(r==='locked'){vaultLeave('Vault locked');return}
+  if(r==='pending'){vaultRecover(true);return}
+  if(r==='busy'||r==='recovery-error'){toast(r==='busy'?'A vault operation is already running':'Could not save vault recovery. No new operation started.',5000);return}
   if(r==='bad'){toast('Nothing to restore',2500);return}
   S.sel.clear();render();toast('Restoring...',2500);
   const jid=r.slice(3);watchJob(jid);track(jid).then(()=>load(),()=>load())}
+let vaultRecoverySeen='',vaultRecoveryShowing=false;
+async function vaultRecover(force=false){
+  if(vaultRecoveryShowing||!window.LSAndroid||!LSAndroid.vaultRecoveryInfo)return;
+  let raw;try{raw=LSAndroid.vaultRecoveryInfo()}catch(e){return}
+  if(!raw){if(force)toast('No interrupted vault operation is available',3000);return}
+  let q;try{q=JSON.parse(raw)}catch(e){return}
+  if(!force&&(q.id===vaultRecoverySeen||$('#dlg').style.display==='flex'||$('#sheet').style.display==='flex'))return;
+  vaultRecoverySeen=q.id;vaultRecoveryShowing=true;
+  try{
+    if(q.error){await dlg({kind:'warn',title:'Vault recovery needs attention',msg:'The encrypted recovery record could not be read. No files will be deleted.',ok:'OK'});return}
+    const answer=await dlg({kind:'warn',title:'Interrupted vault operation',msg:q.completed+' of '+q.total+' selected items completed; '+q.remaining+' remain. Folders may be partially processed. Resume retries remaining files and verifies existing copies. Discard only clears recovery and unfinished temporary files, not completed copies.',ok:'Resume',alt:'Discard recovery'});
+    if(!answer)return;
+    if(answer==='alt'){
+      if(!await dlg({kind:'warn',title:'Discard recovery?',msg:'Completed files stay where they are. Unfinished items must be selected again.',ok:'Discard'}))return;
+      const r=String(LSAndroid.vaultRecoveryDiscard());toast(r==='ok'?'Recovery discarded':'Recovery could not be discarded. Check storage.',4500);load();return;
+    }
+    const r=String(LSAndroid.vaultRecoveryResume());
+    if(r.indexOf('ok:')===0){const jid=r.slice(3);watchJob(jid);track(jid).then(()=>load(),()=>load())}
+    else toast('Could not resume. Unlock the vault and check storage.',5000);
+  }finally{vaultRecoveryShowing=false}
+}
 function doVaultNew(){
   const o=$('#sheet');o.textContent='';o.style.display='flex';const card=E('div','card');card.append(E('div','handle'),E('h3','','Vault'));
   const fin=f=>{o.style.display='none';o.onclick=null;if(f)f()};o.onclick=e=>{if(e.target===o)fin()};
@@ -7238,6 +7263,7 @@ function doVaultNew(){
   opt('add','Add files from other apps',()=>{try{LSAndroid.vaultPick(false,S.path)}catch(e){toast('Vault needs the Android app',3000)}});
   opt('newfolder','Add a folder from other apps',()=>{try{LSAndroid.vaultPick(true,S.path)}catch(e){toast('Vault needs the Android app',3000)}});
   opt('refresh','Restore everything to the original places',()=>vaultRestore(['/'],true));
+  opt('refresh','Interrupted vault operations',()=>vaultRecover(true));
   opt('newfolder','New folder',doMkdir);
   opt('hide','Lock vault',()=>{try{LSAndroid.vaultLockNow()}catch(e){}});
   opt('info','Vault settings (password, fingerprint, recovery)',()=>{try{LSAndroid.openVault()}catch(e){toast('Vault needs the Android app',3000)}});
@@ -7247,7 +7273,9 @@ setInterval(()=>{if(!(window.LSAndroid&&LSAndroid.vaultState))return;let st;try{
   if(VPEND&&!document.hidden&&Date.now()-VPT>2500)VPEND=null;   // unlock screen closed without unlocking
   if(VWANT&&st==='open'){VWANT=0;vaultEnter()}
   else if(VWANT&&!document.hidden&&Date.now()-VWT>2500)VWANT=0;   // the unlock screen was closed without unlocking
-  else if(S.dev==='vault'&&st!=='open')vaultLeave('Vault locked')},700);
+  else if(S.dev==='vault'&&st!=='open')vaultLeave('Vault locked');
+  if(st!=='open')vaultRecoverySeen='';},700);
+setInterval(()=>{if(!document.hidden&&window.LSAndroid&&LSAndroid.vaultState&&LSAndroid.vaultState()==='open')vaultRecover(false)},2500);
 // jump to any device + folder (used by every drawer entry)
 function openLoc(dev,path){
   drawerClose();homeHide();

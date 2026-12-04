@@ -377,6 +377,9 @@ class MainActivity : Activity() {
             if (r == "locked") runOnUiThread { try { startActivity(VaultActivity.intent(this@MainActivity)) } catch (_: Throwable) { } }
             return r
         }
+        @JavascriptInterface fun vaultRecoveryInfo(): String = com.lanshare.app.core.VaultTransferJobs.info()
+        @JavascriptInterface fun vaultRecoveryResume(): String = com.lanshare.app.core.VaultTransferJobs.resume()
+        @JavascriptInterface fun vaultRecoveryDiscard(): String = com.lanshare.app.core.VaultTransferJobs.discard()
         /** Vault mode: add files (folder = false) or a whole folder (true) from any other app through the system picker; [dir] = the open vault folder. */
         @JavascriptInterface fun vaultPick(folder: Boolean, dir: String) {
             runOnUiThread { try { startActivity(VaultImportActivity.pick(this@MainActivity, folder, dir)) } catch (_: Throwable) { } }

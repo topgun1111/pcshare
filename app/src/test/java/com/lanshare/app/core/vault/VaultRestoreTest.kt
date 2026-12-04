@@ -237,4 +237,58 @@ class VaultRestoreTest {
         assertFalse(VaultStore.exists(v))
         try { VaultStore.create(v, pw, logN = 10); fail("must refuse") } catch (e: java.io.IOException) { assertTrue(e.message!!.contains("damaged")) }
     }
+
+    @Test fun encryptedTransferJournalSurvivesProcessRestart() {
+        val (vol, st) = newVault()
+        val j = VaultTransferJournal.new("move", listOf("/private/one.jpg", "/private/sensitive-two.jpg"))
+        j.finish(j.pending.first()).save(st)
+        assertFalse(File(st.root, "transfer.enc").readBytes().toString(Charsets.UTF_8).contains("sensitive-two"))
+        val reopened = reopen(vol, st)
+        val read = VaultTransferJournal.read(reopened)!!
+        assertEquals(1, read.completed)
+        assertEquals(listOf("/private/sensitive-two.jpg"), read.pending)
+        reopened.clearTransferRecord("transfer")
+        assertNull(VaultTransferJournal.read(reopened))
+    }
+
+    @Test fun abandonedPlaintextStageIsCleanedOnReopen() {
+        val (vol, st) = newVault()
+        val dir = tmp.newFolder().canonicalFile
+        val source = File(dir, "photo.jpg").apply { writeBytes(bytes(1000)) }
+        val node = st.lockFile(source, null)
+        val part = File(dir, ".vault-" + java.util.UUID.randomUUID() + ".lsvpart")
+        VaultRestoreCheckpoint(node.id, part.absolutePath, source.absolutePath).save(st)
+        part.writeBytes(bytes(500))
+        val reopened = reopen(vol, st)
+        assertFalse(part.exists())
+        assertNotNull(reopened.get(node.id))
+        assertNull(VaultRestoreCheckpoint.read(reopened))
+    }
+
+    @Test fun retryAfterRenameVerifiesDestinationInsteadOfDuplicating() {
+        val (vol, st) = newVault()
+        val dir = tmp.newFolder().canonicalFile
+        val content = bytes(1000)
+        val source = File(dir, "photo.jpg").apply { writeBytes(content) }
+        val node = st.lockFile(source, null)
+        val part = File(dir, ".vault-" + java.util.UUID.randomUUID() + ".lsvpart")
+        VaultRestoreCheckpoint(node.id, part.absolutePath, source.absolutePath).save(st)
+        source.writeBytes(content)
+        val reopened = reopen(vol, st)
+        val result = VaultRestore.run(reopened, listOf(node.id), dir)
+        assertEquals(1, result.restored)
+        assertNull(reopened.get(node.id))
+        assertArrayEquals(content, source.readBytes())
+        assertFalse(File(dir, "photo (2).jpg").exists())
+    }
+
+    @Test fun retryLockReusesOnlyMatchingSourceContents() {
+        val (_, st) = newVault()
+        val source = File(tmp.newFolder(), "file.bin").apply { writeBytes(bytes(1000)) }
+        val n = st.lockFile(source, null, false)
+        val reused = st.retryLockFile(source, null, true) { _, _ -> }
+        assertEquals(n.id, reused.id)
+        assertFalse(source.exists())
+        assertEquals(1, st.list(null).size)
+    }
 }

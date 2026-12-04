@@ -114,7 +114,43 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
     }
 
 
-    init { heal() }
+    init {
+        heal()
+        try { VaultRestoreCheckpoint.cleanup(this) } catch (_: Exception) { /* leave record for recovery */ }
+    }
+
+    private fun transferRecord(name: String): File {
+        require(name == "transfer" || name == "restore-stage")
+        return File(root, name + ".enc")
+    }
+
+    @Synchronized internal fun writeTransferRecord(name: String, plaintext: ByteArray) {
+        val target = transferRecord(name)
+        val tmp = File(root, target.name + ".tmp")
+        val key = VaultCrypto.hkdf(mk ?: throw IllegalStateException("vault locked"), "lsv-" + name)
+        val nonce = VaultCrypto.rand(12)
+        try {
+            val sealed = VaultCrypto.seal(key, nonce, name.toByteArray(Charsets.UTF_8), plaintext)
+            FileOutputStream(tmp).use { it.write(nonce); it.write(sealed); it.fd.sync() }
+            if (!tmp.renameTo(target)) throw IOException("could not save transfer checkpoint")
+        } finally { VaultCrypto.wipe(key); VaultCrypto.wipe(plaintext); tmp.delete() }
+    }
+
+    @Synchronized internal fun readTransferRecord(name: String): ByteArray? {
+        val file = transferRecord(name)
+        if (!file.exists()) return null
+        if (file.length() !in 28L..(64L shl 20)) throw IOException("invalid transfer checkpoint")
+        val raw = file.readBytes()
+        val key = VaultCrypto.hkdf(mk ?: throw IllegalStateException("vault locked"), "lsv-" + name)
+        try {
+            return VaultCrypto.open(key, raw.copyOf(12), name.toByteArray(Charsets.UTF_8), raw, 12, raw.size - 12)
+        } finally { VaultCrypto.wipe(key) }
+    }
+
+    @Synchronized internal fun clearTransferRecord(name: String) {
+        val f = transferRecord(name)
+        if (f.exists() && !f.delete()) throw IOException("could not clear transfer checkpoint")
+    }
 
     /** Zeroises all keys; the store cannot be used afterwards (re-open with the password). */
     @Synchronized fun lock() {
@@ -288,6 +324,18 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
         }
     }
 
+    /** Retry only reuses an authenticated copy of this exact source. */
+    fun retryLockFile(src: File, parent: String?, removeOriginal: Boolean, progress: VaultProgress): VaultNode {
+        if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
+        val existing = list(parent).filter { !it.dir && it.orig == src.absolutePath && it.size == src.length() }
+            .firstOrNull { sameContent(it, src, progress) }
+        if (existing != null) {
+            if (removeOriginal) removeLockedSource(src, progress)
+            return existing
+        }
+        return lockFile(src, parent, removeOriginal, progress)
+    }
+
     /** Encrypt and verify before touching the original. A failed removal leaves the verified vault copy in place. */
     fun lockFile(src: File, parent: String?, removeOriginal: Boolean = true, progress: VaultProgress = { _, _ -> }): VaultNode {
         if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
@@ -313,7 +361,8 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
         if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
         val children = src.listFiles()?.sortedBy { it.name } ?: throw IOException("cannot list source folder")
         val dir = synchronized(this) {
-            val e = list(parent).firstOrNull { it.dir && it.name == src.name }
+            val e = list(parent).firstOrNull { it.dir && it.orig == src.absolutePath }
+                ?: list(parent).firstOrNull { it.dir && it.name == src.name && it.orig.isEmpty() }
             if (e == null) mkdir(parent, src.name, src.absolutePath) else { if (e.orig.isEmpty()) setOrig(e.id, src.absolutePath); e }
         }
         for (c in children) {
@@ -325,7 +374,7 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
                     continue
                 }
                 progress(c)
-                val have = synchronized(this) { list(dir.id).firstOrNull { !it.dir && it.name == c.name && it.size == c.length() } }
+                val have = synchronized(this) { list(dir.id).firstOrNull { !it.dir && it.orig == c.absolutePath && it.size == c.length() } }
                 if (have != null && sameContent(have, c, bytes)) {
                     if (removeOriginal) removeLockedSource(c, bytes)
                 } else lockFile(c, dir.id, removeOriginal, bytes)

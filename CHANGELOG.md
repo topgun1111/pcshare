@@ -7,6 +7,17 @@
 
 
 
+## 2026-12-04 - Vault transfer interruption recovery
+
+### Added
+- Recover interrupted move, copy and restore operations after unlocking; see completed and remaining selections and choose Resume or Discard recovery.
+- Save encrypted transfer checkpoints and clean up recorded incomplete restore files when unlocking.
+- Keep background vault jobs covered by the existing foreground service and a temporary wake lock.
+
+### Fixed
+- Verify existing copies before reusing them on retry, avoiding unnecessary duplicates.
+- Reconcile an interrupted final restore only when the saved file matches the authenticated vault content.
+
 ## 2026-12-04 - Stable release with vault progress
 
 ### Added

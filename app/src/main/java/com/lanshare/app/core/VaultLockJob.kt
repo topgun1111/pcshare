@@ -2,6 +2,9 @@ package com.lanshare.app.core
 
 import com.lanshare.app.core.vault.VaultSession
 import com.lanshare.app.core.vault.VaultStore
+import com.lanshare.app.core.vault.VaultTransferJournal
+import com.lanshare.app.core.vault.VaultGuard
+import java.io.IOException
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.UUID
@@ -19,55 +22,62 @@ object VaultLockJob {
             if (f.exists() && !Core.local.isLink(f)) files.add(f) // links are deliberately left untouched
         }
         if (files.isEmpty()) return "bad"
-        val jid = UUID.randomUUID().toString().replace("-", "").take(8)
-        Jobs.prune()
-        val job = Job(if (removeOriginal) "Move to vault" else "Copy to vault").apply {
-            vaultTransfer = true
-            total = 0
-            cur = "Counting files…"
-        }
-        Jobs.all[jid] = job
-        Thread({ work(job, st, files, removeOriginal, paths.size - files.size) }, "vlock-$jid").also { it.isDaemon = true }.start()
-        return "ok:$jid"
+        val roots = files.distinctBy { it.absolutePath }.filter { f -> files.none { other ->
+            other != f && other.isDirectory && f.absolutePath.startsWith(other.absolutePath.trimEnd('/') + "/") } }
+        return VaultTransferJobs.start(st, if (removeOriginal) "move" else "copy", roots.map { it.absolutePath })
     }
 
     private fun sizes(file: File, progress: VaultJobProgress): Sequence<Long> = sequence {
         progress.check()
-        if (!Core.local.isLink(file)) {
+        if (!Core.local.isLink(file) && !VaultGuard.isVaultPath(file.path)) {
             if (file.isDirectory) {
                 file.listFiles()?.forEach { yieldAll(sizes(it, progress)) }
             } else if (file.isFile) yield(file.length())
         }
     }
 
-    private fun work(job: Job, st: VaultStore, files: List<File>, removeOriginal: Boolean, unavailable: Int) {
+    internal fun work(job: Job, st: VaultStore, initial: VaultTransferJournal, retry: Boolean) {
+        val files = initial.pending.map { File(it) }
+        val removeOriginal = initial.kind == "move"
+        var journal = initial
         val progress = VaultJobProgress(job, st)
         try {
-            if (unavailable > 0) {
-                job.failed = unavailable
-                job.addProblem("$unavailable selected item(s) could not be opened or were symbolic links.")
-            }
             progress.plan(files.asSequence().flatMap { sizes(it, progress) })
             job.cur = "Preparing to encrypt…"
             for (file in files) {
                 progress.check()
+                val failures = job.failed
                 try {
+                    if (!file.exists()) {
+                        // A move can have committed before the root checkpoint was saved.
+                        // Do not infer success merely from a missing source.
+                        throw IOException("source is missing; check its location")
+                    }
+                    if (Core.local.isLink(file) || VaultGuard.isVaultPath(file.path)) throw IOException("source is not accessible")
                     if (file.isDirectory) {
                         st.lockFolder(file, null, removeOriginal, { job.cancel }, { progress.begin(it.length()) },
                             progress::update, progress::complete, progress::fail)
                     } else {
                         progress.begin(file.length())
-                        st.lockFile(file, null, removeOriginal, progress::update)
+                        if (retry) st.retryLockFile(file, null, removeOriginal, progress::update)
+                        else st.lockFile(file, null, removeOriginal, progress::update)
                         progress.complete()
+                    }
+                    progress.check()
+                    if (job.failed == failures) {
+                        journal = journal.finish(file.absolutePath)
+                        journal.save(st)
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: IllegalStateException) { throw e }
                 catch (e: Exception) { progress.fail(e) }
             }
+            if (journal.pending.isEmpty()) st.clearTransferRecord("transfer")
             val action = if (removeOriginal) "moved" else "copied"
             progress.finish("${job.files} file(s) $action to the vault",
                 "${job.failed} problem(s) while adding files to the vault. See details below.")
         } catch (_: CancellationException) {
+            job.note = "${job.files} file(s) completed. Resume remaining items from vault recovery."
             job.state = "cancel"
         } catch (e: Exception) {
             job.error = if (progress.locked) "Vault locked. Unlock it to continue." else vaultProblem(e)
