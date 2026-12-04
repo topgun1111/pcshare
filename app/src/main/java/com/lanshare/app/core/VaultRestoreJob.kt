@@ -1,10 +1,9 @@
 package com.lanshare.app.core
 
-import com.lanshare.app.vf
-import com.lanshare.app.vt
-
 import com.lanshare.app.core.vault.VaultRestore
 import com.lanshare.app.core.vault.VaultSession
+import com.lanshare.app.core.vault.VaultStore
+import java.util.concurrent.CancellationException
 import java.io.File
 import java.util.UUID
 
@@ -25,36 +24,55 @@ object VaultRestoreJob {
         if (ids.isEmpty()) return "bad"
         val jid = UUID.randomUUID().toString().replace("-", "").take(8)
         Jobs.prune()
-        val job = Job(if (ids.size == 1) vt("Restoring 1 item") else vf("Restoring %s items", ids.size))
-        job.bytes = false
-        job.total = ids.size.toLong()
+        val job = Job("Restore from vault").apply {
+            vaultTransfer = true
+            total = 0
+            cur = "Counting files…"
+        }
         Jobs.all[jid] = job
-        Thread({ work(job, ids) }, "vrestore-$jid").also { it.isDaemon = true }.start()
+        Thread({ work(job, st, ids.toSet()) }, "vrestore-$jid").also { it.isDaemon = true }.start()
         return "ok:$jid"
     }
 
-    private fun work(job: Job, ids: List<String>) {
+    private fun work(job: Job, st: VaultStore, ids: Set<String>) {
         val ctx = Core.appCtx
         val fallback = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), FALLBACK)
         val scan = ArrayList<String>()
+        val progress = VaultJobProgress(job, st)
         try {
-            var failed = 0; var done = 0
-            for ((i, id) in ids.withIndex()) {
-                if (job.cancel) { job.state = "cancel"; return }
-                val st = VaultSession.store
-                if (st == null || !st.isOpen) { job.error = vt("Vault locked"); job.state = "error"; return }   // auto-lock mid-job: what is not restored yet stays encrypted in the vault
-                val r = VaultRestore.run(st, listOf(id), fallback, { job.cancel }, { f -> scan.add(f.path) })
-                done += r.restored; failed += r.failed
-                r.problems.forEach { job.addProblem(vt("An item could not be restored") + ": " + it) }
-                job.done = (i + 1).toLong(); job.failed = failed; job.files = done
+            val nodes = st.allNodes()
+            val byId = nodes.associateBy { it.id }
+            val byParent = nodes.groupBy { it.parent }
+            val roots = ids.filter { id ->
+                generateSequence(byId[id]?.parent) { byId[it]?.parent }.none { it in ids }
             }
-            if (failed == 0) job.state = "done" else { job.error = "$failed item(s) could not be restored; they are still in the vault"; job.state = "error" }
-        } catch (_: Throwable) {
-            if (job.cancel) job.state = "cancel" else { job.error = vt("Restoring stopped"); job.state = "error" }
+            val sizes = sequence {
+                val pending = ArrayDeque(roots)
+                while (pending.isNotEmpty()) {
+                    progress.check()
+                    val node = byId[pending.removeLast()] ?: continue
+                    if (node.dir) byParent[node.id]?.forEach { pending.addLast(it.id) }
+                    else yield(node.size)
+                }
+            }
+            progress.plan(sizes)
+            job.cur = "Preparing to restore…"
+            VaultRestore.run(st, roots, fallback, { job.cancel }, { file ->
+                scan.add(file.path)
+                progress.complete()
+            }, { progress.begin(it.size) }, progress::update, progress::fail)
+            progress.finish("${job.files} file(s) restored",
+                "${job.failed} problem(s) while restoring from the vault. See details below.")
+        } catch (_: CancellationException) {
+            job.state = "cancel"
+        } catch (e: Exception) {
+            job.error = if (progress.locked) "Vault locked. Unlock it to continue." else vaultProblem(e)
+            job.state = "error"
         } finally {
-            if (ctx != null && scan.isNotEmpty()) try { android.media.MediaScannerConnection.scanFile(ctx, scan.toTypedArray(), null, null) } catch (_: Throwable) { }   // Gallery / Downloads see the files again
+            if (ctx != null && scan.isNotEmpty()) try {
+                android.media.MediaScannerConnection.scanFile(ctx, scan.toTypedArray(), null, null)
+            } catch (_: Exception) { }
             com.lanshare.app.VaultMode.dirty = true
-            if (job.state == "run") { job.state = "error"; if (job.error == null) job.error = "stopped unexpectedly" }
             job.end = System.currentTimeMillis()
         }
     }

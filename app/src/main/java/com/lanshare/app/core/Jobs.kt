@@ -31,6 +31,7 @@ class Job(@Volatile var label: String) {
     @Volatile var done = 0L
     @Volatile var total = 1L
     @Volatile var bytes = true
+    @Volatile var vaultTransfer = false
     @Volatile var error: String? = null
         set(value) {
             field = value
@@ -137,6 +138,7 @@ class Job(@Volatile var label: String) {
 
     fun toJson(since: Int = -1): JSONObject = JSONObject().put("state", state).put("done", done).put("total", total).put("bytes", bytes)
         .put("error", error ?: JSONObject.NULL).put("label", label).also {
+            if (vaultTransfer) it.put("vaultTransfer", true)
             if (cancel) it.put("cancel", true)
             ask?.let { a -> it.put("ask", a) }   // the open "replace this file?" question must always reach the UI
             if (end > 0) it.put("end", end / 1000.0)
@@ -918,7 +920,7 @@ object Jobs {
         val dst = ep(dstId)
         val jid = UUID.randomUUID().toString().replace("-", "").take(8)
         prune()
-        val job = Job(label)
+        val job = Job(label).apply { if (dst is VaultFs) { vaultTransfer = true; total = 0 } }
         all[jid] = job
         val cutOk = cut && paths.none { arcSplit(it) != null } && arcSplit(vnorm(ddir)) == null   // nothing can be moved out of / into an archive: it is copied
         Thread({ work(job, src, dst, srcId, paths, ddir, cutOk, conflict, filesOnly = filesOnly) }, "job-$jid").also { it.isDaemon = true }.start()
@@ -939,7 +941,9 @@ object Jobs {
         val forced = HashMap<String, String>().also { m -> for (k in nm.keys()) m[k] = nm.getString(k) }
         val jid = UUID.randomUUID().toString().replace("-", "").take(8)
         prune()
-        val job = Job(sp.optString("label", "Copying"))
+        val job = Job(sp.optString("label", "Copying")).apply {
+            if (dst is VaultFs) { vaultTransfer = true; total = 0 }
+        }
         job.rid = rid
         all[jid] = job
         val ddir = sp.optString("ddir", "/")
@@ -1262,7 +1266,24 @@ object Jobs {
                         if (count) job.done += n
                     }
                     if (dst.id == "vault" && src.id == "local") VaultFs.srcHint.set(try { Core.local.lreal(sp).absolutePath } catch (_: Exception) { null })   // remember where the file came from (Restore to original location)
-                    try { if (can) dst.writeResume(target, f, f.size, off, tag, cb) else dst.write(target, f, f.size, cb) } finally { VaultFs.srcHint.remove() }
+                    try {
+                        when {
+                            dst is VaultFs -> {
+                                var phase: com.lanshare.app.core.vault.VaultPhase? = null
+                                dst.writeWithProgress(target, f, f.size, cb) { next, bytes ->
+                                    if (job.cancel) throw java.util.concurrent.CancellationException()
+                                    if (phase != next) {
+                                        phase = next
+                                        job.begin(next.label, f.size)
+                                    }
+                                    job.curDone = bytes
+                                }
+                            }
+                            can -> dst.writeResume(target, f, f.size, off, tag, cb)
+                            else -> dst.write(target, f, f.size, cb)
+                        }
+                    } catch (_: java.util.concurrent.CancellationException) { throw Cancelled() }
+                    finally { VaultFs.srcHint.remove() }
                     if (smt > 0) try { dst.setMtime(target, smt) } catch (e: Cancelled) { throw e } catch (_: Exception) {}
                 } finally { f.close() }
                 if (count) job.files++

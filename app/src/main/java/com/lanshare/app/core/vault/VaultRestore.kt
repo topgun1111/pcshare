@@ -5,6 +5,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 
 /**
  * "Restore to original location": decrypts vault items back to the path they were locked from ([VaultNode.orig]).
@@ -46,54 +47,98 @@ object VaultRestore {
         var i = 2; while (true) { f = File(dir, name.substring(0, dot) + " ($i)" + name.substring(dot)); if (!f.exists()) return f; i++ }
     }
 
-    private fun sha(f: File): ByteArray {
-        val md = MessageDigest.getInstance("SHA-256"); val b = ByteArray(64 * 1024)
-        FileInputStream(f).use { i -> while (true) { val r = i.read(b); if (r < 0) break; md.update(b, 0, r) } }
+    private fun sha(f: File, progress: VaultProgress): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(f).use { input ->
+            readVaultBytes(input, { progress(VaultPhase.VERIFY_RESTORE, it) }) { buffer, count -> md.update(buffer, 0, count) }
+        }
         return md.digest()
     }
 
-    /** Restores [ids] (files and / or folders). [onFile] gets every restored file (MediaScanner), [progress] the node being handled. */
+    /** [progress] starts a file and [bytes] tracks its write and verification passes. */
     fun run(st: VaultStore, ids: List<String>, fallback: File, cancel: () -> Boolean = { false },
-            onFile: (File) -> Unit = {}, progress: (VaultNode) -> Unit = {}): Result {
+            onFile: (File) -> Unit = {}, progress: (VaultNode) -> Unit = {},
+            bytes: VaultProgress = { _, _ -> }, onFailure: (Exception) -> Unit = {}): Result {
         val r = Result()
-        for (id in ids) { if (cancel()) break; val n = st.get(id) ?: continue; node(st, n, fallback, r, cancel, onFile, progress) }
+        for (id in ids) {
+            if (cancel()) break
+            val n = st.get(id)
+            if (n == null) {
+                val error = IOException("no such item")
+                r.failed++
+                r.problems.add("Item is no longer in the vault")
+                onFailure(error)
+            } else node(st, n, fallback, r, cancel, onFile, progress, bytes, onFailure)
+        }
         return r
     }
 
-    /** @return true when the node (and everything below it) is out of the vault. */
-    private fun node(st: VaultStore, n: VaultNode, fb: File, r: Result, cancel: () -> Boolean, onFile: (File) -> Unit, progress: (VaultNode) -> Unit): Boolean {
+    private fun node(
+        st: VaultStore, n: VaultNode, fb: File, r: Result, cancel: () -> Boolean, onFile: (File) -> Unit,
+        progress: (VaultNode) -> Unit, bytes: VaultProgress, onFailure: (Exception) -> Unit
+    ): Boolean = try {
         if (n.dir) {
             var all = true
-            for (c in st.list(n.id)) { if (cancel()) { all = false; break }; if (!node(st, c, fb, r, cancel, onFile, progress)) all = false }
-            if (!all) return false
-            return try { destOf(st, n, fb).mkdirs(); st.delete(n.id); true }   // an emptied (or empty) folder: recreate it on disk, then drop the vault node
-            catch (e: IllegalStateException) { throw e } catch (e: Exception) { false }
+            for (c in st.list(n.id)) {
+                if (cancel()) { all = false; break }
+                if (!node(st, c, fb, r, cancel, onFile, progress, bytes, onFailure)) all = false
+            }
+            if (all && !cancel()) {
+                val dir = destOf(st, n, fb)
+                if (!(dir.isDirectory || dir.mkdirs())) throw IOException("cannot create the destination folder")
+                synchronized(st) {
+                    if (st.list(n.id).isNotEmpty()) throw IOException("vault folder changed during restore")
+                    st.delete(n.id)
+                }
+                true
+            } else false
+        } else {
+            progress(n)
+            file(st, n, fb, onFile) { phase, count ->
+                if (cancel()) throw CancellationException()
+                bytes(phase, count)
+            }
+            r.restored++
+            true
         }
-        progress(n)
-        return try { file(st, n, fb, onFile); r.restored++; true }
-        catch (e: IllegalStateException) { throw e }   // vault locked mid-job: the caller stops, nothing else is touched
-        catch (e: Exception) { r.failed++; r.problems.add(n.name + " (" + (e.message ?: e.javaClass.simpleName) + ")"); false }
+    } catch (e: CancellationException) { throw e }
+    catch (e: IllegalStateException) { throw e }
+    catch (e: Exception) {
+        r.failed++
+        if (r.problems.size < 30) r.problems.add(n.name + " (" + (e.message ?: e.javaClass.simpleName) + ")")
+        onFailure(e)
+        false
     }
 
-    private fun file(st: VaultStore, n: VaultNode, fb: File, onFile: (File) -> Unit) {
+    private fun file(st: VaultStore, n: VaultNode, fb: File, onFile: (File) -> Unit, progress: VaultProgress) {
+        progress(VaultPhase.DECRYPT, 0)
         var dest = destOf(st, n, fb)
         var dir = dest.parentFile ?: fb
         if (!(dir.isDirectory || dir.mkdirs())) { dir = fb; dest = File(fb, n.name); if (!(dir.isDirectory || dir.mkdirs())) throw IOException("cannot create the destination folder") }
         val free = try { dir.usableSpace } catch (_: Exception) { 0L }
         if (n.size > 0 && free > 0 && n.size + (5L shl 20) > free) throw IOException("not enough free space")
-        val fin = unique(dir, dest.name)
-        val tmp = File(dir, "." + fin.name + ".lsvpart")
+        val tmp = File.createTempFile(".vault-", ".lsvpart", dir)
         try {
             val md = MessageDigest.getInstance("SHA-256")
             FileOutputStream(tmp).use { o ->
-                st.open(n.id).use { rd -> val b = ByteArray(64 * 1024); while (true) { val c = rd.read(b); if (c < 0) break; md.update(b, 0, c); o.write(b, 0, c) } }
+                st.open(n.id).use { rd ->
+                    readVaultBytes(rd, { progress(VaultPhase.DECRYPT, it) }) { buffer, count ->
+                        md.update(buffer, 0, count)
+                        o.write(buffer, 0, count)
+                    }
+                }
                 o.fd.sync()
             }
-            if (tmp.length() != n.size || !MessageDigest.isEqual(md.digest(), sha(tmp))) throw IOException("written copy does not match")
-            val target = if (fin.exists()) unique(dir, dest.name) else fin   // lost a race for the name: take the next free one
-            if (!tmp.renameTo(target)) throw IOException("could not move the file into place")
-            if (n.mtime > 0) target.setLastModified(n.mtime)
-            st.delete(n.id)                                                   // only now: the plain copy is verified
+            if (tmp.length() != n.size || !MessageDigest.isEqual(md.digest(), sha(tmp, progress))) throw IOException("written copy does not match")
+            val target = synchronized(st) {
+                progress(VaultPhase.SAVE, 0)
+                if (st.get(n.id) == null) throw IOException("no such item")
+                val target = unique(dir, dest.name)
+                if (!tmp.renameTo(target)) throw IOException("could not move the file into place")
+                if (n.mtime > 0) target.setLastModified(n.mtime)
+                st.delete(n.id)
+                target
+            }
             onFile(target)
         } catch (e: Throwable) { tmp.delete(); throw e }
     }

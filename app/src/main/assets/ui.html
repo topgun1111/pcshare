@@ -566,7 +566,7 @@ body.kid #list .row.sel{touch-action:none}
 #jp .jr{display:flex;align-items:center;gap:var(--sp-1);padding:var(--sp-1) 0}#jp .jc{flex:1;min-width:0}
 #jp .jt{font-size:var(--fs-14);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #jp .jbar{height:8px;border-radius:var(--r-xs);background:var(--bd);overflow:hidden;margin:var(--sp-1) 0 2px}#jp .jbar i{display:block;height:100%;width:0;background:var(--ac);transition:width var(--d-med)}
-#jp .jbar.ind i{width:100%!important;opacity:.5;animation:jbpulse 1.2s ease-in-out infinite}
+#jp .jbar.ind i,.pj .pjb.ind i,.pj .pjnb.ind i{width:100%!important;opacity:.5;animation:jbpulse 1.2s ease-in-out infinite}
 #jp small{display:block;color:var(--mut);font-size:var(--fs-11);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #jp .jx{flex:0 0 40px;height:40px;border:0;background:none;color:var(--fg);font-size:var(--fs-20)}
 /* PCShare transfers use the existing Lumen job panel and draggable #jb bubble. */
@@ -6172,7 +6172,7 @@ let LVS=null;
 const LVK={R:['↻','Replaced','#E65100'],N:['＋','New','#2E7D32'],S:['↷','Skipped','var(--mut)']};
 const durTxt=s=>{s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>(n<10?'0':'')+n;return h?h+':'+p(m)+':'+p(x):m+':'+p(x)};
 function lvOn(){const L=LVS,o=$('#sheet');return !!(L&&!L.hidden&&L.card.isConnected&&o.style.display==='flex')}   // the card is really on screen (another sheet may have replaced it)
-function lvShow(){const L=LVS;if(!L)return;const o=$('#sheet');
+function lvShow(L=LVS){if(!L)return;const o=$('#sheet');
   if(!L.card.isConnected||o.style.display!=='flex'){o.textContent='';o.append(L.card);o.style.display='flex';o.onclick=e=>{if(e.target===o)lvHide()}}
   L.hidden=false;$('#toast').style.display='none';try{jbRender()}catch(e){}}
 function lvHide(){const o=$('#sheet');if(LVS){LVS.hidden=true;LVS.min=true}o.style.display='none';o.onclick=null;try{jbKick();jbRender()}catch(e){}}
@@ -6195,29 +6195,33 @@ function lvCells(L,arr){   // arr: [key,label,value,cls]; cells are created once
     e.box.style.display='';e.v.textContent=c[2];e.v.className=c[3]||''})}
 function lvProblems(L,j){const ps=j.problems||[];if(!ps.length){L.pr.style.display='none';return}
   L.pr.style.display='block';L.pr.textContent='';L.pr.append(E('b','','⚠ '+(j.failed||ps.length)+' problem'+((j.failed||ps.length)===1?'':'s')));
-  ps.slice(-4).forEach(t=>L.pr.append(E('div','',t)));if((j.failed||0)>4)L.pr.append(E('small','','… '+((j.failed)-4)+' more'))}
+  const shown=j.vaultTransfer?ps:ps.slice(-4);shown.forEach(t=>L.pr.append(E('div','',t)));if((j.failed||0)>shown.length)L.pr.append(E('small','','… '+((j.failed)-shown.length)+' more'))}
+function jobPct(j){
+  if(j.state==='done')return 100;
+  if(j.vaultTransfer&&j.total<=0)return -1;
+  return Math.max(0,Math.min(j.vaultTransfer?99:100,Math.floor(j.done*100/Math.max(j.total,1))))}
 function lvFeed(id,j){
   if(!LVS)LVS=lvMake(id);
   const L=LVS;if(L.id!==id)return false;   // another job already owns the card: this one only uses the bottom bar
-  const pct=Math.floor(j.done*100/Math.max(j.total,1)),verb=((j.label||'Working').split(/[\s:]/)[0]||'Working');
+  const pct=jobPct(j),verb=((j.label||'Working').split(/[\s:]/)[0]||'Working');
   (j.log||[]).forEach(s=>lvLine(L,s[0],s.slice(2)));
   if(!L.pcb&&/^Print/.test(j.label||'')&&LASTPC){   /* print job: shortcut to the PC's output window */
     const b=E('button','tbtn','PC screen');b.onclick=()=>{try{L.hide.onclick()}catch(e){}openPcScreen(LASTPC)};L.row.insertBefore(b,L.hide);L.pcb=b}
   if(j.logn!=null)L.n=j.logn;
   const near=L.list.scrollHeight-L.list.scrollTop-L.list.clientHeight<40;if(near)L.list.scrollTop=L.list.scrollHeight;
-  L.h.textContent=verb;L.pc.textContent=pct+'%';L.fill.style.width=pct+'%';
-  L.sub.textContent=j.dest?(j.dest):(j.label&&j.label!==verb?j.label:'');L.sub.style.display=L.sub.textContent?'':'none';
+  L.h.textContent=j.vaultTransfer?j.label:verb;L.pc.textContent=pct<0?'':pct+'%';L.fill.style.width=Math.max(0,pct)+'%';L.fill.parentNode.classList.toggle('ind',pct<0);
+  L.sub.textContent=j.dest||(j.vaultTransfer?'':j.label&&j.label!==verb?j.label:'');L.sub.style.display=L.sub.textContent?'':'none';
   if(j.cur){L.now.style.display='';L.nn.textContent=j.cur;
-    if(j.bytes&&j.curTotal>0){L.nb.style.display='';L.nf.style.width=Math.min(100,Math.floor(j.curDone*100/j.curTotal))+'%';L.ns.textContent=fmt(j.curDone)+' of '+fmt(j.curTotal)}
+    if(j.bytes&&j.curTotal>0){L.nb.style.display='';L.nf.style.width=Math.min(100,Math.floor(j.curDone*100/j.curTotal))+'%';L.ns.textContent=fmt(j.curDone)+' of '+fmt(j.curTotal)+(j.vaultTransfer?' · '+Math.min(100,Math.floor(j.curDone*100/j.curTotal))+'%':'')}
     else{L.nb.style.display='none';L.ns.textContent=''}}
   else L.now.style.display='none';   // nothing to report right now: never leave the previous step's text (e.g. "Checking the destination folder") on the card
   const fl=j.filesTotal>0?(j.files||0)+' of '+j.filesTotal:(j.files>0?String(j.files):'');
-  lvCells(L,[['t',j.bytes?'Transferred':'Items',j.bytes?fmt(j.done)+' of '+fmt(j.total):j.done+' of '+j.total],
+  lvCells(L,[['t',j.vaultTransfer?'Processed':j.bytes?'Transferred':'Items',j.vaultTransfer&&j.total<=0?'':j.bytes?fmt(j.done)+' of '+fmt(j.total):j.done+' of '+j.total],
     ['s','Speed',j.speed>0?fmt(j.speed)+'/s':''],['e','Time left',j.eta>0&&j.eta<172800?etaTxt(j.eta):''],['u','Elapsed',durTxt(j.elapsed)],
     ['f',j.filesTotal>0?'Files':(j.label&&/^Delet/.test(j.label)?'Items removed':'Files'),fl],['x','Problems',j.failed>0?String(j.failed):'','pjbad']]);
   if(j.live){L.sum.style.display='';L.sum.textContent='↻ '+j.cR+' replaced  ·  ＋ '+j.cN+' new  ·  ↷ '+j.cS+' skipped'}
   lvProblems(L,j);
-  if(j.elapsed>=2&&!L.auto&&!L.min&&$('#sheet').style.display!=='flex'&&$('#dlg').style.display!=='flex'){L.auto=true;if((window.innerHeight||0)>=520&&(window.innerWidth||0)>=400)lvShow();else jbKick()}   // long job: open the card once (never over another sheet)
+  if((j.vaultTransfer||j.elapsed>=2)&&!L.auto&&!L.min&&$('#sheet').style.display!=='flex'&&$('#dlg').style.display!=='flex'){L.auto=true;if(j.vaultTransfer||((window.innerHeight||0)>=520&&(window.innerWidth||0)>=400))lvShow();else jbKick()}   // long job: open the card once (never over another sheet)
   const a=j.ask;
   if(a&&a.q!==L.answered){
     if(L.curq!==a.q){L.curq=a.q;L.askBox.textContent='';
@@ -6248,17 +6252,17 @@ function lvFeed(id,j){
   }else L.askBox.style.display='none';
   return lvOn()}
 /* the job ended: returns true when the card is on screen and shows the result (the caller then skips the toast) */
-function lvEnd(id,j){const L=LVS;if(!L||L.id!==id)return false;const vis=lvOn();LVS=null;
+function lvEnd(id,j){if(j.vaultTransfer&&j.state==='error'&&!LVS&&$('#sheet').style.display!=='flex'&&$('#dlg').style.display!=='flex')LVS=lvMake(id);const L=LVS;if(!L||L.id!==id)return false;const vis=lvOn();LVS=null;
   (j.log||[]).forEach(s=>lvLine(L,s[0],s.slice(2)));L.list.scrollTop=L.list.scrollHeight;
   L.askBox.style.display='none';
   const ok=j.state==='done',el=j.elapsed||0;
   L.h.textContent=ok?'✅ Done':j.state==='cancel'?'Cancelled':'⚠ Failed';
-  L.fill.style.width=(ok?100:L.fill.style.width.replace('%','')||0)+'%';if(L.fill.parentNode)L.fill.parentNode.classList.toggle('ok',ok);if(!ok)L.fill.style.background=j.state==='cancel'?'var(--mut)':'var(--err)';
-  L.pc.textContent=ok?'100%':L.pc.textContent;L.now.style.display='none';
-  L.sub.style.display='';L.sub.textContent=ok?(j.note||'')+(j.bytes&&el>=1&&j.total>1?(j.note?' · ':'')+fmt(j.total)+' in '+durTxt(el)+' · avg '+fmt(j.total/el)+'/s':(j.note?'':'Finished in '+durTxt(el))):(j.error||'');
+  const pct=jobPct(j);L.fill.style.width=Math.max(0,pct)+'%';L.fill.parentNode.classList.remove('ind');if(L.fill.parentNode)L.fill.parentNode.classList.toggle('ok',ok);if(!ok)L.fill.style.background=j.state==='cancel'?'var(--mut)':'var(--err)';
+  L.pc.textContent=pct<0?'':pct+'%';L.now.style.display='none';
+  L.sub.style.display='';L.sub.textContent=ok?(j.note||'')+(j.bytes&&!j.vaultTransfer&&el>=1&&j.total>1?(j.note?' · ':'')+fmt(j.total)+' in '+durTxt(el)+' · avg '+fmt(j.total/el)+'/s':(j.note?'':'Finished in '+durTxt(el))):(j.error||'');
   if(!ok&&j.state==='error')L.sub.style.color='var(--err)';
   if(!ok&&j.detail){const bx=E('div','');bx.style.cssText='margin:2px 0 var(--sp-1)';const tg=E('button','tbtn','Details');tg.style.cssText='font-size:var(--fs-12);padding:2px var(--sp-2)';const pre=E('div','');pre.style.cssText='display:none;font-size:var(--fs-11);color:var(--mut);word-break:break-word;margin-top:var(--sp-1);white-space:pre-wrap;user-select:text';pre.textContent=j.detail;tg.onclick=()=>{pre.style.display=pre.style.display==='none'?'block':'none'};bx.append(tg,pre);L.grid.before(bx)}
-  lvCells(L,[['t',j.bytes?'Transferred':'Items',j.bytes?fmt(ok?j.total:j.done)+' of '+fmt(j.total):j.done+' of '+j.total],['s','Speed',''],['e','Time left',''],
+  lvCells(L,[['t',j.vaultTransfer?'Processed':j.bytes?'Transferred':'Items',j.vaultTransfer&&j.total<=0?'':j.bytes?fmt(ok?j.total:j.done)+' of '+fmt(j.total):j.done+' of '+j.total],['s','Speed',''],['e','Time left',''],
     ['u','Elapsed',durTxt(el)],['f',j.filesTotal>0?'Files':'Items removed',j.filesTotal>0?(j.files||0)+' of '+j.filesTotal:(j.files>0?String(j.files):'')],['x','Problems',j.failed>0?String(j.failed):'','pjbad']]);
   if(j.cR!=null&&j.live){L.sum.style.display='';L.sum.textContent='↻ '+j.cR+' replaced  ·  ＋ '+j.cN+' new  ·  ↷ '+j.cS+' skipped'}
   lvProblems(L,j);
@@ -6270,11 +6274,12 @@ function lvEnd(id,j){const L=LVS;if(!L||L.id!==id)return false;const vis=lvOn();
   if(j.state==='error'&&j.resume){const rs=E('button','tbtn fill','Resume');
     rs.onclick=async()=>{rs.disabled=true;try{const r=await api('POST','/api/jobresume?id='+encodeURIComponent(j.resume));L.hide.onclick();watchJob(r.job);track(r.job)}catch(e){rs.disabled=false;toast('\u26a0 '+e.message,5000)}};
     L.hide.className='tbtn';L.row.insertBefore(rs,L.hide)}   // continues from the kept .lspart parts: finished files are skipped
-  const bad=(j.problems||[]).length>1||j.retry>0||!!j.resume;
+  const bad=j.vaultTransfer||(j.problems||[]).length>1||j.retry>0||!!j.resume;
   if(ok){const doneCard=L.card;setTimeout(()=>{const sheet=$('#sheet');if(sheet&&doneCard.parentNode===sheet){sheet.style.display='none';sheet.onclick=null;try{jbRender()}catch(e){}}},4000)} // Lumen 12.16: keep the success details for 4 s, then collapse to the floating completion bubble
   if(!vis&&ok)return false;                 // minimized and fine: the toast says it
+  if(!vis&&j.vaultTransfer&&($('#sheet').style.display==='flex'||$('#dlg').style.display==='flex'))return false;
   if(!vis&&!bad&&!j.live&&j.state!=='cancel')return false;   // minimized, one short error: the toast carries it
-  lvShow();return true}
+  lvShow(L);return true}
 let curJob='';
 $('#tc').onclick=()=>{$('#tc').style.display='none';api('POST','/api/jobcancel?id='+curJob).catch(()=>{})};
 $('#toast').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#tc'))return;if(LVS&&LVS.id===curJob)lvShow()});
@@ -6313,11 +6318,10 @@ async function track(id){
   for(;;){
     let j;try{j=await api('GET','/api/job?id='+id+'&since='+(LVS&&LVS.id===id?LVS.n:0),null,10000)}catch(e){if(++jf<4&&!/unknown job/i.test(e.message)){await new Promise(r=>setTimeout(r,1500));continue}toast('⚠ '+e.message,5000);break}jf=0;
     if(j.state!=='run'&&j.grace&&j.bin&&j.bin.length)ubShow(j.bin);   // permanent delete: round Undo countdown for 5 s, then the parked items are purged
-    if(j.state==='error'){if(/^(Printing on|Saving PDF)/.test(j.label||''))try{hpFail()}catch(_){}const c=lvEnd(id,j);if(!c)toast('⚠ '+j.error,Math.max(7000,Math.min(14000,(j.error||'').length*70)));break}
+    if(j.state==='error'){if(/^(Printing on|Saving PDF)/.test(j.label||''))try{hpFail()}catch(_){}const c=lvEnd(id,j);if(!c)toast('⚠ '+(j.vaultTransfer&&j.problems?.length?j.problems[0]:j.error),Math.max(7000,Math.min(14000,(j.error||'').length*70)));break}
     if(j.state==='cancel'){const c=lvEnd(id,j);if(!c)toast('Cancelled',2500);break}
     if(j.state==='done'){const c=lvEnd(id,j);if(!c)toast('✅ '+(j.note||'Done'),j.note?5000:2500);ok=true;break}
     const card=lvFeed(id,j);
-    const pct=Math.floor(j.done*100/j.total);
     if(card)$('#toast').style.display='none';   // minimized / replaced card: the floating bubble (jbRender) shows the progress
     await new Promise(r=>setTimeout(r,400))}
   trk--;Object.keys(SP).forEach(k=>delete SP[k]);
@@ -6352,7 +6356,17 @@ function jbPcControl(r,action){
 }
 function jbRow(id){const root=E('div','jr'),col=E('div','jc'),t=E('div','jt'),bar=E('div','jbar'),f=E('i'),d=E('small'),pause=E('button','jpause','Pause'),x=E('button','jx');
   bar.append(f);col.append(t,bar,d);root.append(col,pause,x);
-  root.onclick=e=>{if(e.target===x||e.target===pause)return;if(LVS&&LVS.id===id){JB.open=false;lvShow();jbRender()}};
+  root.onclick=async e=>{
+    if(e.target===x||e.target===pause)return;
+    if(LVS&&LVS.id===id){JB.open=false;lvShow();jbRender();return}
+    if(!JB.rows.some(r=>r.id===id&&r.vaultTransfer))return;
+    try{
+      const j=await api('GET','/api/job?id='+encodeURIComponent(id));
+      JB.open=false;LVS=lvMake(id);
+      if(j.state==='run'){lvFeed(id,j);lvShow()}else{lvShow();lvEnd(id,j)}
+      jbRender();
+    }catch(e){toast('⚠ '+e.message,5000)}
+  };
   pause.onclick=()=>{const r=JB.rows.find(r=>r.id===id);if(r&&r.pc&&r.state==='run'&&!r.cancel)jbPcControl(r,r.paused?'resume':'pause')};
   x.onclick=()=>{if(x.dataset.k!=='c')return;const r=JB.rows.find(r=>r.id===id);
     if(r&&r.pc)jbPcControl(r,'cancel');
@@ -6416,8 +6430,8 @@ async function jbPoll(){
   let a;try{a=await api('GET','/api/jobs',null,4000)}catch(e){a=[]}
   if(!Array.isArray(a))a=[];const now=Date.now()/1000;
   JB.rows=a.filter(j=>j.state==='run'||(j.end&&!JB.dis[j.id]&&now-j.end<(j.state==='error'?10:5)))
-    .map(j=>({id:j.id,label:j.label,state:j.state,pct:j.state==='done'?100:j.total>0?Math.min(100,Math.floor(j.done*100/j.total)):-1,error:j.error,cancel:!!j.cancel,
-      ask:j.ask,cur:j.cur,files:j.files,filesTotal:j.filesTotal,speed:j.speed}));
+    .map(j=>({id:j.id,label:j.label,state:j.state,pct:j.total>0||j.state==='done'?jobPct(j):-1,error:j.error,cancel:!!j.cancel,
+      ask:j.ask,cur:j.cur,files:j.files,filesTotal:j.filesTotal,speed:j.speed,vaultTransfer:j.vaultTransfer}));
   JB.rows.push(...jbPcSnapshots().map(jbPcRow).filter(r=>r&&!JB.dis[r.id]));
   JB.rows.forEach(r=>{if(JB.seen[r.id]==null)JB.seen[r.id]=JB.seq++});JB.rows.sort((x,y)=>JB.seen[x.id]-JB.seen[y.id]);
   jbRender()}
@@ -6691,7 +6705,7 @@ function vaultToVault(ps){
   S.sel.clear();render();let r='bad';try{r=String(LSAndroid.vaultLock(JSON.stringify(ps)))}catch(e){}
   if(r==='locked'){VPEND=ps;VPT=Date.now();toast('Unlock the vault; your files will be locked right after',4000);return}
   VPEND=null;
-  if(r==='bad')toast('Nothing to lock',2500);
+  if(r==='bad')toast('No selected files could be opened for the vault',3500);
   else{toast('Locking '+ps.length+' item(s)...',2500);if(r.indexOf('ok:')===0){const jid=r.slice(3);watchJob(jid);track(jid).then(ok=>{load();if(ok)vaultTrashNote()},()=>load())}}}
 function vaultOpen(){
   if(!(window.LSAndroid&&LSAndroid.vaultState)){toast('Vault needs the Android app',3000);return}

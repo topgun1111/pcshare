@@ -7,6 +7,16 @@
 
 
 
+## 2026-12-04 - Vault transfer progress
+
+### Added
+- See overall and per-file progress, file counts, speed, and estimated time when moving files into the vault or restoring them.
+- See which step is running, including encryption, decryption, and verification, with clearer errors for failed files and partial results.
+- See live byte progress and timing when adding files through the Android picker or share sheet.
+
+### Fixed
+- Cancelling during a vault file’s write or verification stops the transfer and preserves its source copy.
+
 ## 2026-11-28 - Button feedback
 
 ### Fixed

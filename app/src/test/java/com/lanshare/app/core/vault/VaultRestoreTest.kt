@@ -82,6 +82,70 @@ class VaultRestoreTest {
         assertFalse(home.walkTopDown().any { it.name.endsWith(".lsvpart") })
     }
 
+    @Test fun moveAndRestoreReportBytesDuringEachPass() {
+        val (_, s) = newVault()
+        val home = tmp.newFolder("progress")
+        val content = bytes(220_000)
+        val source = File(home, "large.bin").apply { writeBytes(content) }
+        val events = mutableListOf<Pair<VaultPhase, Long>>()
+        val progress: VaultProgress = { phase, count -> events.add(phase to count) }
+
+        val node = s.lockFile(source, null, progress = progress)
+        for (phase in listOf(VaultPhase.ENCRYPT, VaultPhase.VERIFY_VAULT)) {
+            val reported = events.filter { it.first == phase }.map { it.second }
+            assertEquals(0L, reported.first())
+            assertTrue(reported.any { it in 1 until content.size.toLong() })
+            assertEquals(content.size.toLong(), reported.last())
+        }
+        assertEquals(VaultPhase.REMOVE_ORIGINAL, events.last().first)
+
+        events.clear()
+        assertEquals(1, VaultRestore.run(s, listOf(node.id), File(home, "fb"), bytes = progress).restored)
+        for (phase in listOf(VaultPhase.DECRYPT, VaultPhase.VERIFY_RESTORE)) {
+            val reported = events.filter { it.first == phase }.map { it.second }
+            assertEquals(0L, reported.first())
+            assertTrue(reported.any { it in 1 until content.size.toLong() })
+            assertEquals(content.size.toLong(), reported.last())
+        }
+        assertEquals(VaultPhase.SAVE, events.last().first)
+        assertArrayEquals(content, source.readBytes())
+    }
+
+    @Test fun cancellingVaultVerificationKeepsTheOriginal() {
+        val (_, s) = newVault()
+        val home = tmp.newFolder("cancel-move")
+        val content = bytes(220_000)
+        val source = File(home, "large.bin").apply { writeBytes(content) }
+
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            s.lockFile(source, null) { phase, count ->
+                if (phase == VaultPhase.VERIFY_VAULT && count > 0) throw java.util.concurrent.CancellationException()
+            }
+        }
+
+        assertArrayEquals(content, source.readBytes())
+        assertTrue(s.allNodes().isEmpty())
+    }
+
+    @Test fun cancellingRestoreVerificationKeepsTheVaultCopyAndRemovesTheTempFile() {
+        val (_, s) = newVault()
+        val home = tmp.newFolder("cancel-restore")
+        val content = bytes(220_000)
+        val source = File(home, "large.bin").apply { writeBytes(content) }
+        val node = s.lockFile(source, null)
+        var cancelled = false
+
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            VaultRestore.run(s, listOf(node.id), File(home, "fb"), cancel = { cancelled }, bytes = { phase, count ->
+                if (phase == VaultPhase.VERIFY_RESTORE && count > 0) cancelled = true
+            })
+        }
+
+        assertNotNull(s.get(node.id))
+        assertFalse(source.exists())
+        assertTrue(home.listFiles()!!.isEmpty())
+    }
+
     @Test fun originSurvivesReopenAndMtimeChange() {
         val (v, s0) = newVault(); val f = File(tmp.newFolder("p"), "k.txt").apply { writeText("hi") }
         val n = s0.lockFile(f, null, true); s0.setMtime(n.id, 123_000)
