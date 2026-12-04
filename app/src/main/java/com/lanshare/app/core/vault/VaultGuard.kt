@@ -17,8 +17,12 @@ object VaultGuard {
     private fun fold(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
 
+    /** Reserved generated restore staging filename; never expose through LAN or file browser. */
+    private val restoreStagePattern = Regex("\\.vault-[0-9a-f-]{36}\\.lsvpart")
+    fun isRestoreStageName(name: String): Boolean = fold(name).matches(restoreStagePattern)
+
     private fun hasVaultSegment(p: String): Boolean =
-        p.replace('\\', '/').split('/').any { fold(it).trimEnd('.', ' ') == DIR }
+        p.replace('\\', '/').split('/').any { fold(it).trimEnd('.', ' ') == DIR || isRestoreStageName(it) }
 
     private fun dec(s: String): String = try {
         var x = s
@@ -50,5 +54,5 @@ object VaultGuard {
     fun isVaultFile(f: File): Boolean = isVaultPath(f.path)
 
     /** Hide `.lsv` from a directory listing. */
-    fun visible(name: String): Boolean = fold(name).trimEnd('.', ' ') != DIR
+    fun visible(name: String): Boolean = fold(name).trimEnd('.', ' ') != DIR && !isRestoreStageName(name)
 }

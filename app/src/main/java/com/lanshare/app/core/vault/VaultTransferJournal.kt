@@ -47,15 +47,21 @@ internal data class VaultRestoreCheckpoint(val node: String, val temp: String, v
         val f = File(temp)
         require(f.isAbsolute && f.name.matches(Regex("\\.vault-[0-9a-f-]{36}\\.lsvpart")))
         require(f.parentFile?.canonicalPath == f.parentFile?.absolutePath)
-        require(!VaultGuard.isVaultPath(f.path))
+        require(!VaultGuard.isVaultPath(f.parentFile!!.path))
         return f
     }
     fun cleanTemp(): Boolean {
         val f = tempFile()
         if (f.canonicalPath != f.absolutePath || f.isDirectory) return false
-        return !f.exists() || f.delete()
+        val removed = !f.exists() || f.delete()
+        if (removed) onRemoved?.invoke(f)
+        return removed
     }
     companion object {
+        // Android installs these hooks to maintain a second, device-protected cleanup
+        // pointer. JVM tests still use only the vault-key-encrypted record.
+        @Volatile var onStaged: ((File) -> Unit)? = null
+        @Volatile var onRemoved: ((File) -> Unit)? = null
         fun read(st: VaultStore): VaultRestoreCheckpoint? {
             val raw = st.readTransferRecord("restore-stage") ?: return null
             try {
@@ -68,8 +74,9 @@ internal data class VaultRestoreCheckpoint(val node: String, val temp: String, v
             if (tmp.exists()) {
                 if (!cp.cleanTemp()) throw IOException("restore temporary file cleanup failed")
                 st.clearTransferRecord("restore-stage")
-            } else if (!File(cp.target).exists() || st.get(cp.node) == null) {
-                st.clearTransferRecord("restore-stage")
+            } else {
+                onRemoved?.invoke(tmp)
+                if (!File(cp.target).exists() || st.get(cp.node) == null) st.clearTransferRecord("restore-stage")
             }
         }
     }

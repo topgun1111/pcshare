@@ -28,7 +28,13 @@ object VaultAppHooks {
         installed = true
         wipeCache(app)                                          // leftovers of a killed process
         VaultSession.onLock { wipeCache(app) }
-        VaultSession.onStarted = { s -> s.onOriginalRemoved = { f -> purge(app, f.path) } }
+        VaultStageRegistry.cleanup(app)
+        com.lanshare.app.core.vault.VaultRestoreCheckpoint.onStaged = { f -> VaultStageRegistry.register(app, f) }
+        com.lanshare.app.core.vault.VaultRestoreCheckpoint.onRemoved = { f -> VaultStageRegistry.removed(app, f) }
+        VaultSession.onStarted = { s ->
+            VaultStageRegistry.cleanup(app)
+            s.onOriginalRemoved = { f -> purge(app, f.path) }
+        }
 
         val f = IntentFilter(Intent.ACTION_SCREEN_OFF)
         val r = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { VaultSession.onScreenOff() } }

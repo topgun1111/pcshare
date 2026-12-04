@@ -326,7 +326,7 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
 
     /** Retry only reuses an authenticated copy of this exact source. */
     fun retryLockFile(src: File, parent: String?, removeOriginal: Boolean, progress: VaultProgress): VaultNode {
-        if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
+        if (isSymbolicLink(src) || VaultGuard.isVaultPath(src.path)) throw IOException("source is not accessible")
         val existing = list(parent).filter { !it.dir && it.orig == src.absolutePath && it.size == src.length() }
             .firstOrNull { sameContent(it, src, progress) }
         if (existing != null) {
@@ -338,7 +338,7 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
 
     /** Encrypt and verify before touching the original. A failed removal leaves the verified vault copy in place. */
     fun lockFile(src: File, parent: String?, removeOriginal: Boolean = true, progress: VaultProgress = { _, _ -> }): VaultNode {
-        if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
+        if (isSymbolicLink(src) || VaultGuard.isVaultPath(src.path)) throw IOException("source is not accessible")
         val (n, sha) = src.inputStream().use { addStream(it, parent, src.name, src.lastModified(), "", src.absolutePath, progress) }
         verifyAdded(n, src.length(), sha, progress)
         if (removeOriginal) removeLockedSource(src, progress)
@@ -358,7 +358,7 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
         bytes: VaultProgress = { _, _ -> }, onComplete: () -> Unit = {},
         onFailure: (Exception) -> Unit = { throw it }
     ): VaultNode {
-        if (isSymbolicLink(src)) throw IOException("symbolic links cannot be locked")
+        if (isSymbolicLink(src) || VaultGuard.isVaultPath(src.path)) throw IOException("source is not accessible")
         val children = src.listFiles()?.sortedBy { it.name } ?: throw IOException("cannot list source folder")
         val dir = synchronized(this) {
             val e = list(parent).firstOrNull { it.dir && it.orig == src.absolutePath }
@@ -367,7 +367,7 @@ class VaultStore private constructor(val root: File, @Volatile private var mk: B
         }
         for (c in children) {
             if (cancel()) break
-            if (isSymbolicLink(c)) continue
+            if (isSymbolicLink(c) || VaultGuard.isVaultPath(c.path)) continue
             try {
                 if (c.isDirectory) {
                     lockFolder(c, dir.id, removeOriginal, cancel, progress, bytes, onComplete, onFailure)

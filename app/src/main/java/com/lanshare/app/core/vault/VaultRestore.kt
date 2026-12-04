@@ -115,8 +115,6 @@ object VaultRestore {
         var dest = destOf(st, n, fb)
         var dir = dest.parentFile ?: fb
         if (!(dir.isDirectory || dir.mkdirs())) { dir = fb; dest = File(fb, n.name); if (!(dir.isDirectory || dir.mkdirs())) throw IOException("cannot create the destination folder") }
-        val free = try { dir.usableSpace } catch (_: Exception) { 0L }
-        if (n.size > 0 && free > 0 && n.size + (5L shl 20) > free) throw IOException("not enough free space")
         VaultRestoreCheckpoint.cleanup(st)
         val previous = VaultRestoreCheckpoint.read(st)
         if (previous != null) {
@@ -138,6 +136,8 @@ object VaultRestore {
             }
             st.clearTransferRecord("restore-stage")
         }
+        val free = try { dir.usableSpace } catch (_: Exception) { 0L }
+        if (n.size > 0 && free > 0 && n.size + (5L shl 20) > free) throw IOException("not enough free space")
         dir = dir.canonicalFile
         if (VaultGuard.isVaultPath(dir.path)) throw IOException("cannot create the destination folder")
         val tmp = File(dir, ".vault-" + java.util.UUID.randomUUID() + ".lsvpart")
@@ -146,6 +146,7 @@ object VaultRestore {
         checkpoint.save(st)
         var renamed = false
         try {
+            VaultRestoreCheckpoint.onStaged?.invoke(tmp)
             if (!tmp.createNewFile()) throw IOException("could not create restore temporary file")
             val md = MessageDigest.getInstance("SHA-256")
             FileOutputStream(tmp).use { o ->
@@ -168,6 +169,7 @@ object VaultRestore {
                 }
                 if (!tmp.renameTo(target)) throw IOException("could not move the file into place")
                 renamed = true
+                VaultRestoreCheckpoint.onRemoved?.invoke(tmp)
                 if (n.mtime > 0) target.setLastModified(n.mtime)
                 st.delete(n.id)
                 st.clearTransferRecord("restore-stage")
