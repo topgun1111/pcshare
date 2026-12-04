@@ -45,10 +45,17 @@ class VaultModeHardeningTest {
 
     @Test fun vaultRowsNeverUseDiskThumbnailCaches() {
         val nl = text("NativeList.kt")
-        val i = nl.indexOf("if (r.dev == \"vault\")"); assertTrue(i > 0)
-        val branch = nl.substring(i, nl.indexOf("else if (r.dev != \"local\"", i)).lines().joinToString("\n") { it.substringBefore("//") }   // comments may name the forbidden helpers
-        for (bad in listOf("RemoteThumbs", "Thumbs.make", "VideoThumbs")) assertFalse(branch.contains(bad))
-        assertTrue(branch.contains("VaultThumbs.make"))
+        val loader = nl.substringAfter("private fun loadTh(").substringBefore("private inner class Ad")
+        assertTrue("Vault detection must use the row's device", loader.contains("val vault = r.dev == \"vault\""))
+        val i = loader.indexOf("if (vault) {")
+        assertTrue("Missing vault thumbnail branch", i >= 0)
+        val end = loader.indexOf("else if (r.dev != \"local\"", i)
+        assertTrue("Missing separate non-vault thumbnail branch", end > i)
+        val branch = loader.substring(i, end).lines().joinToString("\n") { it.substringBefore("//") }
+        // Match complete helper names so VaultThumbs is not mistaken for Thumbs.
+        val diskHelper = Regex("""\b(?:RemoteThumbs|Thumbs|VideoThumbs|OfficeThumb)\s*\.""")
+        assertNull("Vault branch must not use disk thumbnail helpers", diskHelper.find(branch))
+        assertTrue("Vault branch must use the dedicated decoder", Regex("""\bVaultThumbs\s*\.\s*make\s*\(""").containsMatchIn(branch))
     }
 
     @Test fun webSideDoesNotPersistVaultFolders() {
