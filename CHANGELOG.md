@@ -7,6 +7,11 @@
 
 
 
+## 2026-12-06 - Gallery photo fit
+
+### Fixed
+- Gallery photos open centered at the largest size that fits the screen without cropping, even when the interface size changes.
+
 ## 2026-12-04 - Vault transfer interruption recovery
 
 ### Added

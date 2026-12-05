@@ -14,6 +14,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -1089,7 +1090,7 @@ internal class ZoomImageView(c: Context) : ImageView(c) {
         val g = snap; snap = null; animating = false; twOn = false; twDeg = 0f; g?.cancel()     // snap is cleared first: the end listener then does nothing
         orig = b; quarter = 0; cur = b
         if (b == null) { setImageDrawable(null); bw = 0; bh = 0; return }
-        setImageBitmap(b); bw = b.width; bh = b.height; reset()
+        showBitmap(b)
     }
 
     /** Shows the picture turned to [q] quarter turns (no callback). */
@@ -1100,7 +1101,15 @@ internal class ZoomImageView(c: Context) : ImageView(c) {
         val b = if (n == 0) o else try { Bitmap.createBitmap(o, 0, 0, o.width, o.height, Matrix().apply { postRotate(n * 90f) }, true) } catch (_: OutOfMemoryError) { return }
         zoomAnimation?.cancel(); zoomAnimation = null
         quarter = n; cur = b
-        setImageBitmap(b); bw = b.width; bh = b.height; reset()
+        showBitmap(b)
+    }
+
+    private fun showBitmap(b: Bitmap) {
+        // Fit, pan and OCR use bitmap pixels. Keep drawable bounds in those same pixels even when UI density changes.
+        setImageDrawable(BitmapDrawable(resources, b).apply { setTargetDensity(b.density) })
+        bw = b.width
+        bh = b.height
+        reset()
     }
 
     fun rotateBy(d: Int) { if (orig == null || animating) return; setQuarter(quarter + d); onRotated?.invoke(quarter) }
@@ -1188,7 +1197,7 @@ internal class ZoomImageView(c: Context) : ImageView(c) {
                     snap = null; animating = false; twDeg = 0f
                     if (qF != 0 && nbF != null) {      // same picture, same matrix as the last frame: the swap cannot be seen
                         quarter = n; cur = nbF
-                        setImageBitmap(nbF); bw = nbF.width; bh = nbF.height; reset()
+                        showBitmap(nbF)
                         onRotated?.invoke(quarter)
                     } else { push(); onMatrixChanged?.invoke(mx) }
                     onTwist?.invoke(false)
