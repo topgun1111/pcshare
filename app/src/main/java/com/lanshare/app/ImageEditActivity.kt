@@ -191,7 +191,7 @@ class ImageEditActivity : Activity() {
             size.setOnClickListener {
                 val labels = listOf("Thin", "Medium", "Thick")
                 AppPal.dlg(this).setTitle("Pen width")
-                    .choices(labels, penWidths.indexOf(ink.width)) { dialog, i ->
+                    .choices(labels, penWidths.indexOfFirst { it == ink.width }) { dialog, i ->
                         ink.width = penWidths[i]
                         size.contentDescription = "Pen width, ${labels[i]}"
                         dialog.dismiss()
