@@ -176,26 +176,26 @@ class ImageEditActivity : Activity() {
             val pen = btn("Red", 14f).apply { setTextColor(ink.color) }
             pen.setOnClickListener {
                 val labels = listOf("Red", "Yellow", "Green", "Blue", "White", "Black")
-                AppPal.dlg(this).setTitle("Pen color")
+                AppPal.dlg(this)
                     .choices(labels, penColors.indexOf(ink.color)) { dialog, i ->
                         ink.color = penColors[i]
                         pen.text = labels[i]
                         pen.setTextColor(if (ink.color == Color.BLACK) Color.WHITE else ink.color)
                         pen.contentDescription = "Pen color, ${labels[i]}"
                         dialog.dismiss()
-                    }.show()
+                    }.setTitle("Pen color").show()
             }
             pen.contentDescription = "Pen color, Red"
             val size = btn("Width", 14f)
             size.contentDescription = "Pen width, Medium"
             size.setOnClickListener {
                 val labels = listOf("Thin", "Medium", "Thick")
-                AppPal.dlg(this).setTitle("Pen width")
+                AppPal.dlg(this)
                     .choices(labels, penWidths.indexOfFirst { it == ink.width }) { dialog, i ->
                         ink.width = penWidths[i]
                         size.contentDescription = "Pen width, ${labels[i]}"
                         dialog.dismiss()
-                    }.show()
+                    }.setTitle("Pen width").show()
             }
             val undoBtn = btn("Undo", 14f).apply {
                 setOnClickListener {
