@@ -3,6 +3,7 @@ package com.lanshare.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,18 +12,19 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -32,9 +34,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.exifinterface.media.ExifInterface
 import com.lanshare.app.core.Core
+import com.lanshare.app.core.LumenViewport
+import com.lanshare.app.core.Peer
+import com.lanshare.app.core.mimeFor
 import com.lanshare.app.core.uniqueName
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -57,6 +63,7 @@ class ImageEditActivity : Activity() {
         const val X_VAULT = "vault"      // vault node id (vault mode)
         const val X_DOODLE = "doodle"
         const val X_TURN = "turn"
+        const val X_DRAFT = "draft"
         const val R_VID = "vid"          // vault: id of the saved item
         const val R_REPLACED = "replaced"
         const val R_SIZE = "size"
@@ -84,10 +91,22 @@ class ImageEditActivity : Activity() {
     private lateinit var spin: ProgressBar
     private var saving = false
     private var doodles: ImageDoodles? = null
+    private var draft: ImageDoodleDraft? = null
     private var doodleSave: TextView? = null
+    private var doodleShare: TextView? = null
     private var undo: TextView? = null
+    private var redo: TextView? = null
+    private enum class Brush(val label: String, val alpha: Int, val defaultColor: Int, val widths: FloatArray) {
+        PEN("Pen", 255, 0, floatArrayOf(.004f, .012f, .022f, .035f, .055f)),
+        MARKER("Marker", 105, 1, floatArrayOf(.015f, .029f, .047f, .07f, .10f))
+    }
+    private var brush = Brush.PEN
+    private val brushPrefs by lazy { getSharedPreferences("image_doodle_brush", MODE_PRIVATE) }
     private val penColors = intArrayOf(0xFFFF4545.toInt(), 0xFFFFD54F.toInt(), 0xFF51E192.toInt(), 0xFF57A5FF.toInt(), Color.WHITE, Color.BLACK)
-    private val penWidths = floatArrayOf(0.005f, 0.012f, 0.025f)
+    private val colorNames = listOf("Red", "Yellow", "Green", "Blue", "White", "Black")
+    private val widthNames = listOf("Extra thin", "Thin", "Medium", "Thick", "Extra thick")
+    private fun colorIndex() = brushPrefs.getInt("color_${brush.name}", brush.defaultColor).coerceIn(penColors.indices)
+    private fun widthIndex() = brushPrefs.getInt("width_${brush.name}", if (brush == Brush.PEN) 1 else 2).coerceIn(widthNames.indices)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -101,11 +120,15 @@ class ImageEditActivity : Activity() {
         dev = intent.getStringExtra(X_DEV) ?: "local"
         vpath = intent.getStringExtra(X_PATH) ?: ""
         name = intent.getStringExtra(X_NAME) ?: "image.jpg"
+        vaultId = intent.getStringExtra(X_VAULT)
         if (intent.getBooleanExtra(X_DOODLE, false)) {
-            doodles = ImageDoodles(penColors[0], penWidths[1])
+            brush = if (brushPrefs.getString("brush", null) == Brush.MARKER.name) Brush.MARKER else Brush.PEN
+            doodles = ImageDoodles(penColors[colorIndex()], brush.widths[widthIndex()])
+            if (vaultId == null) intent.getStringExtra(X_DRAFT)?.let {
+                draft = ImageDoodleDraft(File(noBackupFilesDir, "doodle-drafts"), it)
+            }
             rot = intent.getIntExtra(X_TURN, 0)
         }
-        vaultId = intent.getStringExtra(X_VAULT)
         if (vaultId != null) { if (!com.lanshare.app.core.vault.VaultSession.unlocked) { src.delete(); finish(); return }; VaultMode.secure(this); vaultLock = VaultMode.bindLock(this) }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         LumenNativeTheme.bars(this, Color.BLACK, transparent = true)
@@ -115,6 +138,7 @@ class ImageEditActivity : Activity() {
                 val pr = ImgEdit.probe(src)
                 val bm = ImgEdit.preview(src, pr, PREVIEW)
                 val initialView = rotated(bm)
+                val savedStrokes = draft?.read().orEmpty()
                 runOnUiThread {
                     if (isDestroyed) {
                         if (initialView !== bm) initialView.recycle()
@@ -122,6 +146,7 @@ class ImageEditActivity : Activity() {
                         return@runOnUiThread
                     }
                     probe = pr; base = bm; view = initialView
+                    doodles?.restore(savedStrokes)
                     spin.visibility = View.GONE
                     cropV.set(initialView, RectF(0f, 0f, 1f, 1f))
                     refreshInfo()
@@ -152,10 +177,14 @@ class ImageEditActivity : Activity() {
         if (doodles != null) doodleSave = save
         top.addView(close)
         top.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (doodles != null && vaultId == null) {
+            doodleShare = btn("Share", 14f).apply { setOnClickListener { chooseDoodleShare() } }
+            top.addView(doodleShare)
+        }
         top.addView(save)
 
         val frame = android.widget.FrameLayout(this)
-        cropV = CropView(this, doodles).apply { onChange = { refreshInfo() } }
+        cropV = CropView(this, doodles).apply { onChange = { onEditChanged() } }
         spin = ProgressBar(this).apply { layoutParams = android.widget.FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER) }
         frame.addView(cropV, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         frame.addView(spin)
@@ -166,60 +195,103 @@ class ImageEditActivity : Activity() {
             setOnClickListener { if (base != null && !saving) act() }
         }
         val lp = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        val ink = doodles
-        if (ink == null) {
+        if (doodles == null) {
             bar.addView(tool("↺", "Rotate left") { rotate(false) }, lp())
             bar.addView(tool("↻", "Rotate right") { rotate(true) }, lp())
             bar.addView(tool("⤢", "Resize") { resizeDialog() }, lp())
             bar.addView(tool("⟲", "Reset") { resetAll() }, lp())
-        } else {
-            val pen = btn("Red", 14f).apply { setTextColor(ink.color) }
-            pen.setOnClickListener {
-                val labels = listOf("Red", "Yellow", "Green", "Blue", "White", "Black")
-                AppPal.dlg(this)
-                    .choices(labels, penColors.indexOf(ink.color)) { dialog, i ->
-                        ink.color = penColors[i]
-                        pen.text = labels[i]
-                        pen.setTextColor(if (ink.color == Color.BLACK) Color.WHITE else ink.color)
-                        pen.contentDescription = "Pen color, ${labels[i]}"
-                        dialog.dismiss()
-                    }.setTitle("Pen color").show()
-            }
-            pen.contentDescription = "Pen color, Red"
-            val size = btn("Width", 14f)
-            size.contentDescription = "Pen width, Medium"
-            size.setOnClickListener {
-                val labels = listOf("Thin", "Medium", "Thick")
-                AppPal.dlg(this)
-                    .choices(labels, penWidths.indexOfFirst { it == ink.width }) { dialog, i ->
-                        ink.width = penWidths[i]
-                        size.contentDescription = "Pen width, ${labels[i]}"
-                        dialog.dismiss()
-                    }.setTitle("Pen width").show()
-            }
-            val undoBtn = btn("Undo", 14f).apply {
-                setOnClickListener {
-                    ink.undo()
-                    cropV.invalidate()
-                    refreshInfo()
-                }
-            }
-            undo = undoBtn
-            bar.addView(pen, lp())
-            bar.addView(size, lp())
-            bar.addView(undoBtn, lp())
-            refreshDoodleControls()
         }
 
         root.addView(top)
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(bar)
+        val ink = doodles
+        root.addView(if (ink == null) bar else doodleToolbar(ink, ::btn))
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val s = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(s.left, s.top, s.right, s.bottom)
             insets
         }
         setContentView(root)
+    }
+
+    private fun doodleToolbar(ink: ImageDoodles, button: (String, Float) -> TextView): View {
+        fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        fun compact(label: String) = button(label, 12f).apply { setPadding(dp(3), dp(4), dp(3), dp(4)) }
+        val tools = row()
+        val palette = row()
+        val pen = compact("Pen")
+        val marker = compact("Marker")
+        val eraser = compact("Eraser")
+        val size = compact("Width")
+        val colors = penColors.indices.map { i ->
+            android.widget.FrameLayout(this).apply {
+                contentDescription = colorNames[i]
+                val dot = View(this@ImageEditActivity).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+                addView(dot, android.widget.FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
+                palette.addView(this, LinearLayout.LayoutParams(dp(48), dp(48)))
+                tag = dot
+            }
+        }
+        fun refreshBrush() {
+            val selected = colorIndex()
+            ink.color = (penColors[selected] and 0x00FFFFFF) or (brush.alpha shl 24)
+            ink.width = brush.widths[widthIndex()]
+            size.contentDescription = "${brush.label} width, ${widthNames[widthIndex()]}"
+            pen.isSelected = !cropV.erasing && brush == Brush.PEN
+            marker.isSelected = !cropV.erasing && brush == Brush.MARKER
+            eraser.isSelected = cropV.erasing
+            listOf(pen, marker, eraser).forEach {
+                it.setBackgroundColor(if (it.isSelected) 0xFF303039.toInt() else Color.TRANSPARENT)
+            }
+            colors.forEachIndexed { i, view ->
+                view.isSelected = !cropV.erasing && i == selected
+                (view.tag as View).background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(penColors[i])
+                    setStroke(dp(if (view.isSelected) 3 else 1), if (view.isSelected) Color.WHITE else 0x66999999)
+                }
+            }
+        }
+        fun pick(which: Brush) {
+            brush = which
+            cropV.erasing = false
+            brushPrefs.edit().putString("brush", brush.name).apply()
+            refreshBrush()
+        }
+        pen.setOnClickListener { pick(Brush.PEN) }
+        marker.setOnClickListener { pick(Brush.MARKER) }
+        eraser.setOnClickListener { cropV.erasing = !cropV.erasing; refreshBrush() }
+        eraser.contentDescription = "Erase a stroke"
+        colors.forEachIndexed { i, view ->
+            view.setOnClickListener {
+                cropV.erasing = false
+                brushPrefs.edit().putInt("color_${brush.name}", i).apply()
+                refreshBrush()
+            }
+        }
+        size.setOnClickListener {
+            AppPal.dlg(this).choices(widthNames, widthIndex()) { dialog, i ->
+                cropV.erasing = false
+                brushPrefs.edit().putInt("width_${brush.name}", i).apply()
+                refreshBrush()
+                dialog.dismiss()
+            }.setTitle("${brush.label} width").show()
+        }
+        val back = compact("Undo").apply { setOnClickListener { ink.undo(); cropV.invalidate(); onEditChanged() } }
+        val forward = compact("Redo").apply { setOnClickListener { ink.redo(); cropV.invalidate(); onEditChanged() } }
+        undo = back
+        redo = forward
+        listOf(pen, marker, eraser, back, forward).forEach {
+            tools.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val colorScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(palette) }
+        val settings = row().apply {
+            addView(colorScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(size)
+        }
+        refreshBrush()
+        refreshDoodleControls()
+        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(tools); addView(settings) }
     }
 
     // ---------------------------------------------------------------- durum
@@ -264,11 +336,21 @@ class ImageEditActivity : Activity() {
     }
 
     private fun refreshDoodleControls() {
-        val enabled = doodles?.hasStrokes == true && !saving
-        listOfNotNull(doodleSave, undo).forEach {
-            it.isEnabled = enabled
-            it.alpha = if (enabled) 1f else 0.45f
+        val ink = doodles ?: return
+        fun action(view: TextView?, available: Boolean) {
+            view?.isEnabled = available && !saving
+            view?.alpha = if (available && !saving) 1f else 0.45f
         }
+        action(doodleSave, ink.hasStrokes)
+        action(doodleShare, ink.hasStrokes)
+        action(undo, ink.canUndo)
+        action(redo, ink.canRedo)
+    }
+
+    private fun onEditChanged() {
+        val ink = doodles
+        if (ink != null) draft?.save(ink.snapshot())
+        refreshInfo()
     }
 
     private fun rotated(b: Bitmap): Bitmap = if (rot == 0) b else
@@ -380,20 +462,32 @@ class ImageEditActivity : Activity() {
         } else doSave(false)
     }
 
+    private fun chooseDoodleShare() {
+        if (vaultId != null || saving || doodles?.hasStrokes != true) return
+        val devices = TextSend.online()
+        if (devices.isEmpty()) { doSave(replace = false, shareOnly = true); return }
+        val options = listOf("Other apps") + devices.map { it.name }
+        AppPal.dlg(this).setTitle("Share annotated photo").setItems(options.toTypedArray()) { _, i ->
+            doSave(replace = false, shareOnly = true, peer = devices.getOrNull(i - 1))
+        }.show()
+    }
+
     @Suppress("DEPRECATION")
-    private fun doSave(replace: Boolean) {
+    private fun doSave(replace: Boolean, shareOnly: Boolean = false, peer: Peer? = null) {
         val pr = probe ?: return
+        if (saving || (shareOnly && (vaultId != null || doodles?.hasStrokes != true))) return
         val c = RectF(cropV.crop)
         val r = rot
         val strokes = doodles?.snapshot().orEmpty()
         val (w, h) = outDims()
         saving = true
         refreshDoodleControls()
-        val dlg = AppPal.dlg(this).setMessage("Saving…").setCancelable(false).show()
+        val dlg = AppPal.dlg(this).setMessage(if (shareOnly) "Preparing to share…" else "Saving…").setCancelable(false).show()
         Thread {
             var err: String? = null
             var res: File? = null
             var vres: com.lanshare.app.core.vault.VaultNode? = null
+            var shareFolder: File? = null
             try {
                 val ext0 = extOf(name)
                 val ext = if (ext0 == ".jpeg") ".jpeg" else if (ext0 in setOf(".jpg", ".png", ".webp")) ext0 else ".jpg"
@@ -402,8 +496,9 @@ class ImageEditActivity : Activity() {
                     ".webp" -> if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
                     else -> Bitmap.CompressFormat.JPEG
                 }
-                val original = if (vaultId == null && dev == "local" && vpath.isNotEmpty() && !vpath.contains('!')) Core.local.real(vpath) else null
+                val original = if (!shareOnly && vaultId == null && dev == "local" && vpath.isNotEmpty() && !vpath.contains('!')) Core.local.real(vpath) else null
                 val dir = when {
+                    shareOnly -> newShareFolder().also { shareFolder = it }
                     vaultId != null -> File(cacheDir, "vt")
                     original != null -> original.parentFile ?: throw IOException("Image folder is missing")
                     else -> File(Core.local.root, "Pictures/LANShare Edited")
@@ -415,7 +510,12 @@ class ImageEditActivity : Activity() {
                     try {
                         tmp.outputStream().use { o -> if (!bm.compress(fmt, if (fmt == Bitmap.CompressFormat.PNG) 100 else 95, o)) throw IOException("cannot encode the picture") }
                     } finally { bm.recycle() }
-                    if (vaultId != null) {
+                    if (shareOnly) {
+                        val safeName = name.replace('/', '_').replace('\\', '_').take(120)
+                        val target = File(dir, copyName(safeName, ext))
+                        if (!tmp.renameTo(target)) throw IOException("Cannot prepare the annotated copy")
+                        res = target
+                    } else if (vaultId != null) {
                         val node = saveToVault(tmp, ext, replace)
                         vres = node
                         res = File(node.name)
@@ -431,22 +531,59 @@ class ImageEditActivity : Activity() {
                 } finally { tmp.delete() }
             } catch (e: OutOfMemoryError) { err = "Not enough memory for this size"
             } catch (e: Exception) { com.lanshare.app.core.ErrorLog.exception("Image editor", e); err = e.message ?: "error" }
+            if (res == null) shareFolder?.deleteRecursively()
             val rf = res
             val re = err
             val vr = vres
             runOnUiThread {
                 saving = false
-                if (isDestroyed) return@runOnUiThread
+                if (isDestroyed || isFinishing) { shareFolder?.deleteRecursively(); return@runOnUiThread }
                 dlg.dismiss()
                 refreshDoodleControls()
                 if (rf != null) {
+                    if (shareOnly) { shareCopy(rf, peer); return@runOnUiThread }
+                    draft?.save(emptyList())
                     if (vr == null) MediaScannerConnection.scanFile(applicationContext, arrayOf(rf.path), null, null)
                     Lm.snack(this, if (replace) "Saved" else "Saved: " + rf.name, Toast.LENGTH_SHORT)
                     setResult(RESULT_OK, Intent().putExtra(R_REPLACED, replace).putExtra(R_SIZE, vr?.size ?: rf.length()).putExtra(R_VID, vr?.id))
                     finish()
-                } else Lm.snack(this, "Cannot save: " + (re ?: "error"), Toast.LENGTH_LONG)
+                } else Lm.snack(this, (if (shareOnly) "Cannot share: " else "Cannot save: ") + (re ?: "error"), Toast.LENGTH_LONG)
             }
         }.start()
+    }
+
+    private fun newShareFolder(): File {
+        val root = File(cacheDir, "doodle-share")
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        root.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+        return File(root, UUID.randomUUID().toString())
+    }
+
+    private fun shareCopy(file: File, peer: Peer?) {
+        try {
+            val uri = com.lanshare.app.core.vault.VaultIntents.uri(this, "$packageName.fileprovider", file)
+            if (peer != null) {
+                Lm.snack(this, "Sending to ${peer.name}", Toast.LENGTH_SHORT)
+                MessageFileAttachments.send(applicationContext, peer, listOf(uri)) { error ->
+                    if (error == null) file.parentFile?.deleteRecursively()
+                    if (!isDestroyed && !isFinishing) {
+                        Lm.snack(this, error ?: "Sent to ${peer.name}", if (error == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG)
+                    }
+                }
+                return
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = mimeFor(file.name)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, file.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share annotated photo"))
+        } catch (error: Exception) {
+            file.parentFile?.deleteRecursively()
+            com.lanshare.app.core.ErrorLog.exception("Share doodle", error)
+            Lm.snack(this, "Cannot share this picture", Toast.LENGTH_LONG)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -457,9 +594,15 @@ class ImageEditActivity : Activity() {
     private fun closeEditor() {
         if (saving) return
         if (doodles?.hasStrokes != true) { finish(); return }
-        AppPal.dlg(this).setTitle("Discard doodle?")
+        val dialog = AppPal.dlg(this).setTitle(if (draft == null) "Discard doodle?" else "Close doodle?")
             .setNegativeButton("Keep editing", null)
-            .setPositiveButton("Discard") { _, _ -> finish() }.show()
+        val discard = android.content.DialogInterface.OnClickListener { _, _ ->
+            draft?.save(emptyList())
+            finish()
+        }
+        if (draft == null) dialog.setPositiveButton("Discard", discard)
+        else dialog.setPositiveButton("Keep draft") { _, _ -> finish() }.setNeutralButton("Discard", discard)
+        dialog.show()
     }
 
     override fun onDestroy() {
@@ -579,13 +722,18 @@ internal class CropView(c: Context, private val doodles: ImageDoodles? = null) :
     private var mode = 0
     private var lx = 0f
     private var ly = 0f
+    var erasing = false
+    private var navigating = false
+    private var span = 0f
+    private var focusX = 0f
+    private var focusY = 0f
 
     fun set(b: Bitmap?, r: RectF) { bmp = b; crop.set(r); layoutImg(); invalidate() }
 
     private fun layoutImg() {
         val b = bmp
         if (b == null || width == 0 || height == 0) { ir.setEmpty(); return }
-        val pad = 20 * d
+        val pad = if (doodles == null) 20 * d else 0f
         val k = min((width - 2 * pad) / b.width, (height - 2 * pad) / b.height)
         val w = b.width * k
         val h = b.height * k
@@ -595,7 +743,15 @@ internal class CropView(c: Context, private val doodles: ImageDoodles? = null) :
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         doodles?.cancelStroke()
-        layoutImg()
+        navigating = true
+        span = 0f
+        val b = bmp
+        val reflow = if (doodles != null && b != null) LumenViewport.image(
+            ow, oh, w, h, b.width, b.height, ir.width() / b.width, ir.left, ir.top
+        ) else null
+        if (reflow != null && b != null) {
+            ir.set(reflow.x, reflow.y, reflow.x + b.width * reflow.scale, reflow.y + b.height * reflow.scale)
+        } else layoutImg()
     }
 
     private fun cr() = RectF(ir.left + crop.left * ir.width(), ir.top + crop.top * ir.height(), ir.left + crop.right * ir.width(), ir.top + crop.bottom * ir.height())
@@ -651,12 +807,7 @@ internal class CropView(c: Context, private val doodles: ImageDoodles? = null) :
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (bmp == null || ir.isEmpty) return false
-        doodles?.let {
-            val handled = it.touch(e, ir)
-            if (handled) invalidate()
-            if (handled && e.actionMasked == MotionEvent.ACTION_UP) onChange?.invoke()
-            return handled
-        }
+        doodles?.let { return touchDoodle(e, it) }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { mode = hit(e.x, e.y); lx = e.x; ly = e.y; parent?.requestDisallowInterceptTouchEvent(true) }
             MotionEvent.ACTION_MOVE -> if (mode != 0) {
@@ -682,5 +833,47 @@ internal class CropView(c: Context, private val doodles: ImageDoodles? = null) :
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> mode = 0
         }
         return true
+    }
+
+    private fun touchDoodle(event: MotionEvent, ink: ImageDoodles): Boolean {
+        val action = event.actionMasked
+        when (action) {
+            MotionEvent.ACTION_DOWN -> { navigating = false; span = 0f }
+            MotionEvent.ACTION_POINTER_DOWN -> { navigating = true; span = 0f; ink.cancelStroke() }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> span = 0f
+        }
+        if (navigating && event.pointerCount == 2 &&
+            (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_POINTER_DOWN)) {
+            moveDoodleViewport(event)
+        } else if (!navigating) {
+            if (erasing) {
+                if (action == MotionEvent.ACTION_UP && ink.erase(event.x, event.y, ir, 12f * d)) onChange?.invoke()
+            } else if (ink.touch(event, ir) && action == MotionEvent.ACTION_UP) {
+                onChange?.invoke()
+            }
+        }
+        invalidate()
+        return true
+    }
+
+    private fun moveDoodleViewport(event: MotionEvent) {
+        val b = bmp ?: return
+        val x = (event.getX(0) + event.getX(1)) / 2f
+        val y = (event.getY(0) + event.getY(1)) / 2f
+        val nextSpan = kotlin.math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
+        if (span >= 1f && nextSpan >= 1f) {
+            val fit = min(width / b.width.toFloat(), height / b.height.toFloat())
+            val current = ir.width() / b.width
+            val next = (current * nextSpan / span).coerceIn(fit, fit * 8)
+            val scale = next / current
+            val iw = b.width * next
+            val ih = b.height * next
+            val left = if (iw <= width) (width - iw) / 2f else (x + (ir.left - focusX) * scale).coerceIn(width - iw, 0f)
+            val top = if (ih <= height) (height - ih) / 2f else (y + (ir.top - focusY) * scale).coerceIn(height - ih, 0f)
+            ir.set(left, top, left + iw, top + ih)
+        }
+        span = nextSpan
+        focusX = x
+        focusY = y
     }
 }

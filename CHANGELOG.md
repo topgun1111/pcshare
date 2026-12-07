@@ -7,6 +7,18 @@
 
 
 
+## 2026-12-08 - Faster photo doodles
+
+### Added
+
+- Use a translucent Marker with five thickness settings. Pick colors directly from the toolbar and reuse your last pen and marker settings.
+- Pinch or pan with two fingers while doodling, undo and redo changes, and tap with the Eraser to remove a stroke.
+- Send annotated photos to a connected PC or phone, share to other apps, and reopen unfinished drafts for regular photos.
+
+### Changed
+
+- Open Doodle from the photo viewer’s pencil, alongside Crop, rotate & resize.
+
 ## 2026-12-07 - Photo doodles
 
 ### Added

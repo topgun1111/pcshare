@@ -216,7 +216,18 @@ class ImageViewerActivity : Activity() {
         subTv = NlViewerBar.subtitle(this)
         val col = NlViewerBar.textColumn(this, titleTv, subTv)
         ocrBtn = icon(IconBtn.SCAN, "Text on this picture") { toggleOcr() }
-        val edit = icon(IconBtn.EDIT, "Edit") { edit() }
+        lateinit var edit: IconBtn
+        edit = icon(IconBtn.EDIT, "Edit") {
+            if (slide) setSlide(false)
+            PopupMenu(this, edit).apply {
+                menu.add(0, 1, 0, "Doodle")
+                menu.add(0, 2, 1, "Crop, rotate & resize")
+                setOnMenuItemClickListener { item ->
+                    this@ImageViewerActivity.edit(doodle = item.itemId == 1)
+                    true
+                }
+            }.show()
+        }
         val print = icon(IconBtn.PRINT, "Print") { printCurrent() }
         val turn = icon(IconBtn.ROTATE, "Rotate 90\u00b0") { turnCurrent(1) }
         val share = icon(IconBtn.SHARE, "Share") { share() }
@@ -228,10 +239,9 @@ class ImageViewerActivity : Activity() {
                 menu.add(0, 2, 1, "Details")
                 menu.add(0, 5, 1, "Rotate left 90\u00b0")
                 menu.add(0, 6, 1, "Rotate right 90\u00b0")
-                menu.add(0, 7, 1, "Doodle")
                 if (!vault) menu.add(0, 4, 2, "To Print space")
                 menu.add(0, 3, 3, "Delete")
-                setOnMenuItemClickListener { mi -> when (mi.itemId) { 1 -> { setSlide(!slide); true }; 2 -> { openInfo(pager.currentItem); true }; 3 -> { deleteCurrent(); true }; 4 -> { addToPrintSpace(); true }; 5 -> { turnCurrent(-1); true }; 6 -> { turnCurrent(1); true }; 7 -> { edit(doodle = true); true }; else -> false } }
+                setOnMenuItemClickListener { mi -> when (mi.itemId) { 1 -> { setSlide(!slide); true }; 2 -> { openInfo(pager.currentItem); true }; 3 -> { deleteCurrent(); true }; 4 -> { addToPrintSpace(); true }; 5 -> { turnCurrent(-1); true }; 6 -> { turnCurrent(1); true }; else -> false } }
             }.show()
         }
         top.addView(back)
@@ -947,13 +957,18 @@ class ImageViewerActivity : Activity() {
         if (!src.isFile) { Lm.snack(this, "Still loading...", Toast.LENGTH_SHORT); return }
         if (slide) setSlide(false)
         val u = android.net.Uri.parse(it.url)
+        val dev = u.getQueryParameter("dev") ?: "local"
+        val path = u.getQueryParameter("path") ?: ""
+        val draftKey = if (doodle && path.isNotEmpty())
+            JSONArray().put(dev).put(path).put(it.size).put(it.mtime).put(quarter).toString() else null
         startActivityForResult(
             Intent(this, ImageEditActivity::class.java)
                 .putExtra(ImageEditActivity.X_SRC, src.path)
-                .putExtra(ImageEditActivity.X_DEV, u.getQueryParameter("dev") ?: "local")
-                .putExtra(ImageEditActivity.X_PATH, u.getQueryParameter("path") ?: "")
+                .putExtra(ImageEditActivity.X_DEV, dev)
+                .putExtra(ImageEditActivity.X_PATH, path)
                 .putExtra(ImageEditActivity.X_NAME, it.name)
                 .putExtra(ImageEditActivity.X_DOODLE, doodle)
+                .putExtra(ImageEditActivity.X_DRAFT, draftKey)
                 .putExtra(ImageEditActivity.X_TURN, quarter), REQ_EDIT)
     }
 
