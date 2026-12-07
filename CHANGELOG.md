@@ -7,6 +7,12 @@
 
 
 
+## 2026-12-07 - Photo doodles
+
+### Added
+
+- Choose Doodle from the photo viewer menu to draw on a photo with your finger or stylus. Pick a pen color and width, undo marks, and save an annotated copy.
+
 ## 2026-12-06 - Gallery photo fit
 
 ### Fixed

@@ -55,12 +55,15 @@ class ImageEditActivity : Activity() {
         const val X_PATH = "path"        // sanal yol (LocalFs)
         const val X_NAME = "name"
         const val X_VAULT = "vault"      // vault node id (vault mode)
+        const val X_DOODLE = "doodle"
+        const val X_TURN = "turn"
         const val R_VID = "vid"          // vault: id of the saved item
         const val R_REPLACED = "replaced"
         const val R_SIZE = "size"
         private const val PREVIEW = 2048
         private const val MAX_SIDE = 8192
         private const val MAX_PIX = 64_000_000L
+        private val saveLock = Any()
     }
 
     /** Theme primary lifted for the black editor stage (was a fixed orange). */
@@ -80,6 +83,11 @@ class ImageEditActivity : Activity() {
     private lateinit var subTv: TextView
     private lateinit var spin: ProgressBar
     private var saving = false
+    private var doodles: ImageDoodles? = null
+    private var doodleSave: TextView? = null
+    private var undo: TextView? = null
+    private val penColors = intArrayOf(0xFFFF4545.toInt(), 0xFFFFD54F.toInt(), 0xFF51E192.toInt(), 0xFF57A5FF.toInt(), Color.WHITE, Color.BLACK)
+    private val penWidths = floatArrayOf(0.005f, 0.012f, 0.025f)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -93,6 +101,10 @@ class ImageEditActivity : Activity() {
         dev = intent.getStringExtra(X_DEV) ?: "local"
         vpath = intent.getStringExtra(X_PATH) ?: ""
         name = intent.getStringExtra(X_NAME) ?: "image.jpg"
+        if (intent.getBooleanExtra(X_DOODLE, false)) {
+            doodles = ImageDoodles(penColors[0], penWidths[1])
+            rot = intent.getIntExtra(X_TURN, 0)
+        }
         vaultId = intent.getStringExtra(X_VAULT)
         if (vaultId != null) { if (!com.lanshare.app.core.vault.VaultSession.unlocked) { src.delete(); finish(); return }; VaultMode.secure(this); vaultLock = VaultMode.bindLock(this) }
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -102,11 +114,16 @@ class ImageEditActivity : Activity() {
             try {
                 val pr = ImgEdit.probe(src)
                 val bm = ImgEdit.preview(src, pr, PREVIEW)
+                val initialView = rotated(bm)
                 runOnUiThread {
-                    if (isDestroyed) return@runOnUiThread
-                    probe = pr; base = bm; view = bm
+                    if (isDestroyed) {
+                        if (initialView !== bm) initialView.recycle()
+                        bm.recycle()
+                        return@runOnUiThread
+                    }
+                    probe = pr; base = bm; view = initialView
                     spin.visibility = View.GONE
-                    cropV.set(bm, RectF(0f, 0f, 1f, 1f))
+                    cropV.set(initialView, RectF(0f, 0f, 1f, 1f))
                     refreshInfo()
                 }
             } catch (t: Throwable) { com.lanshare.app.core.ErrorLog.exception("Image editor", t);
@@ -124,20 +141,21 @@ class ImageEditActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
 
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(4)) }
-        val close = btn("✕", 20f).apply { contentDescription = "Close"; setOnClickListener { finish() } }
+        val close = btn("✕", 20f).apply { contentDescription = "Close"; setOnClickListener { closeEditor() } }
         val titleTv = TextView(this).apply { NlA11y.heading(this); text = name; setTextColor(Color.WHITE); LumenTypography.fit(this, 16f); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         subTv = TextView(this).apply { setTextColor(0xCCFFFFFF.toInt()); LumenTypography.fit(this, 12f); maxLines = 1 }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(titleTv); addView(subTv) }
-        val save = btn("Save", 15f).apply {
+        val save = btn(if (doodles == null) "Save" else "Save copy", 15f).apply {
             LumenButtons.apply(this, LumenButtons.Role.PRIMARY, compact = true)
             setOnClickListener { askSave() }
         }
+        if (doodles != null) doodleSave = save
         top.addView(close)
         top.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(save)
 
         val frame = android.widget.FrameLayout(this)
-        cropV = CropView(this).apply { onChange = { refreshInfo() } }
+        cropV = CropView(this, doodles).apply { onChange = { refreshInfo() } }
         spin = ProgressBar(this).apply { layoutParams = android.widget.FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER) }
         frame.addView(cropV, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         frame.addView(spin)
@@ -148,10 +166,50 @@ class ImageEditActivity : Activity() {
             setOnClickListener { if (base != null && !saving) act() }
         }
         val lp = { LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        bar.addView(tool("↺", "Rotate left") { rotate(false) }, lp())
-        bar.addView(tool("↻", "Rotate right") { rotate(true) }, lp())
-        bar.addView(tool("⤢", "Resize") { resizeDialog() }, lp())
-        bar.addView(tool("⟲", "Reset") { resetAll() }, lp())
+        val ink = doodles
+        if (ink == null) {
+            bar.addView(tool("↺", "Rotate left") { rotate(false) }, lp())
+            bar.addView(tool("↻", "Rotate right") { rotate(true) }, lp())
+            bar.addView(tool("⤢", "Resize") { resizeDialog() }, lp())
+            bar.addView(tool("⟲", "Reset") { resetAll() }, lp())
+        } else {
+            val pen = btn("Red", 14f).apply { setTextColor(ink.color) }
+            pen.setOnClickListener {
+                val labels = listOf("Red", "Yellow", "Green", "Blue", "White", "Black")
+                AppPal.dlg(this).setTitle("Pen color")
+                    .choices(labels, penColors.indexOf(ink.color)) { dialog, i ->
+                        ink.color = penColors[i]
+                        pen.text = labels[i]
+                        pen.setTextColor(if (ink.color == Color.BLACK) Color.WHITE else ink.color)
+                        pen.contentDescription = "Pen color, ${labels[i]}"
+                        dialog.dismiss()
+                    }.show()
+            }
+            pen.contentDescription = "Pen color, Red"
+            val size = btn("Width", 14f)
+            size.contentDescription = "Pen width, Medium"
+            size.setOnClickListener {
+                val labels = listOf("Thin", "Medium", "Thick")
+                AppPal.dlg(this).setTitle("Pen width")
+                    .choices(labels, penWidths.indexOf(ink.width)) { dialog, i ->
+                        ink.width = penWidths[i]
+                        size.contentDescription = "Pen width, ${labels[i]}"
+                        dialog.dismiss()
+                    }.show()
+            }
+            val undoBtn = btn("Undo", 14f).apply {
+                setOnClickListener {
+                    ink.undo()
+                    cropV.invalidate()
+                    refreshInfo()
+                }
+            }
+            undo = undoBtn
+            bar.addView(pen, lp())
+            bar.addView(size, lp())
+            bar.addView(undoBtn, lp())
+            refreshDoodleControls()
+        }
 
         root.addView(top)
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -189,15 +247,32 @@ class ImageEditActivity : Activity() {
     }
 
     private fun changed(): Boolean {
+        doodles?.let { return it.hasStrokes }
         val c = cropV.crop
         return rot != 0 || scale != 1f || c.left > 0.0005f || c.top > 0.0005f || c.right < 0.9995f || c.bottom < 0.9995f
     }
 
     private fun refreshInfo() {
+        refreshDoodleControls()
         val p = probe ?: return
         val (w, h) = outDims()
-        subTv.text = if (changed()) "${p.ow}×${p.oh} → $w×$h" else "${p.ow}×${p.oh}"
+        subTv.text = when {
+            doodles != null -> "$w×$h"
+            changed() -> "${p.ow}×${p.oh} → $w×$h"
+            else -> "${p.ow}×${p.oh}"
+        }
     }
+
+    private fun refreshDoodleControls() {
+        val enabled = doodles?.hasStrokes == true && !saving
+        listOfNotNull(doodleSave, undo).forEach {
+            it.isEnabled = enabled
+            it.alpha = if (enabled) 1f else 0.45f
+        }
+    }
+
+    private fun rotated(b: Bitmap): Bitmap = if (rot == 0) b else
+        Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(rot * 90f) }, true)
 
     private fun rotate(cw: Boolean) {
         val b = base ?: return
@@ -206,7 +281,7 @@ class ImageEditActivity : Activity() {
         // kırpma dikdörtgenini de aynı yönde döndür
         val n = if (cw) RectF(1 - r.bottom, r.left, 1 - r.top, r.right) else RectF(r.top, 1 - r.right, r.bottom, 1 - r.left)
         val old = view
-        val nv = if (rot == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(rot * 90f) }, true)
+        val nv = rotated(b)
         view = nv
         cropV.set(nv, n)
         if (old != null && old !== b && old !== nv) old.recycle()
@@ -276,14 +351,18 @@ class ImageEditActivity : Activity() {
 
     // ---------------------------------------------------------------- kaydet
     private fun extOf(n: String) = if (n.lastIndexOf('.') > 0) n.substring(n.lastIndexOf('.')).lowercase() else ""
-    private fun canReplace() = extOf(name) in setOf(".jpg", ".jpeg", ".png", ".webp") && (vaultId != null || (dev == "local" && !vpath.contains('!') && vpath.isNotEmpty()))
+    private fun canReplace() = doodles == null && extOf(name) in setOf(".jpg", ".jpeg", ".png", ".webp") && (vaultId != null || (dev == "local" && !vpath.contains('!') && vpath.isNotEmpty()))
+    private fun copyName(name: String, ext: String): String {
+        val label = if (doodles == null) "edited" else "annotated"
+        return name.substringBeforeLast('.', name) + " ($label)$ext"
+    }
 
     /** Vault: new item first (unique name), then the old one is deleted and the new one takes its name: a failure never loses the original. */
     private fun saveToVault(f: File, ext: String, replace: Boolean): com.lanshare.app.core.vault.VaultNode {
         val st = com.lanshare.app.core.vault.VaultSession.store?.takeIf { it.isOpen } ?: throw IOException("Vault locked")
         val old = st.get(vaultId!!) ?: throw IOException("The file is gone")
         val mime = when (ext) { ".png" -> "image/png"; ".webp" -> "image/webp"; else -> "image/jpeg" }
-        val nm = if (replace) old.name else old.name.substringBeforeLast('.', old.name) + " (edited)" + ext
+        val nm = if (replace) old.name else copyName(old.name, ext)
         val n = f.inputStream().use { st.addStream(it, old.parent, nm, System.currentTimeMillis(), mime).first }
         VaultMode.dirty = true
         if (!replace) return n
@@ -306,8 +385,10 @@ class ImageEditActivity : Activity() {
         val pr = probe ?: return
         val c = RectF(cropV.crop)
         val r = rot
+        val strokes = doodles?.snapshot().orEmpty()
         val (w, h) = outDims()
         saving = true
+        refreshDoodleControls()
         val dlg = AppPal.dlg(this).setMessage("Saving…").setCancelable(false).show()
         Thread {
             var err: String? = null
@@ -321,31 +402,33 @@ class ImageEditActivity : Activity() {
                     ".webp" -> if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
                     else -> Bitmap.CompressFormat.JPEG
                 }
-                if (vaultId != null) {
-                    val bmv = ImgEdit.render(src, pr, r, c, w, h, fmt == Bitmap.CompressFormat.JPEG)
-                    val tv = File(File(cacheDir, "vt").apply { mkdirs() }, "save-" + System.nanoTime())
-                    try {
-                        try { tv.outputStream().use { o -> if (!bmv.compress(fmt, if (fmt == Bitmap.CompressFormat.PNG) 100 else 95, o)) throw IOException("cannot encode the picture") } } finally { bmv.recycle() }
-                        vres = saveToVault(tv, ext, replace)
-                    } finally { tv.delete() }
-                    res = File(vres!!.name)
-                } else {
-                val target: File
-                if (replace) target = Core.local.real(vpath)
-                else {
-                    val dir = if (dev == "local" && !vpath.contains('!') && vpath.isNotEmpty()) Core.local.real(vpath).parentFile!!
-                              else File(Core.local.root, "Pictures/LANShare Edited").apply { mkdirs() }
-                    val stem = name.substringBeforeLast('.', name)
-                    target = File(dir, uniqueName("$stem (edited)$ext", (dir.list() ?: emptyArray<String>()).toSet(), false))
+                val original = if (vaultId == null && dev == "local" && vpath.isNotEmpty() && !vpath.contains('!')) Core.local.real(vpath) else null
+                val dir = when {
+                    vaultId != null -> File(cacheDir, "vt")
+                    original != null -> original.parentFile ?: throw IOException("Image folder is missing")
+                    else -> File(Core.local.root, "Pictures/LANShare Edited")
                 }
-                val bm = ImgEdit.render(src, pr, r, c, w, h, fmt == Bitmap.CompressFormat.JPEG)
-                val tmp = File(target.parentFile, target.name + ".lspart")
+                if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("Cannot open the destination folder")
+                val tmp = File.createTempFile(".image-edit-", ".lspart", dir)
                 try {
-                    tmp.outputStream().use { o -> if (!bm.compress(fmt, if (fmt == Bitmap.CompressFormat.PNG) 100 else 95, o)) throw IOException("cannot encode the picture") }
-                } finally { bm.recycle() }
-                if (!tmp.renameTo(target)) { tmp.copyTo(target, true); tmp.delete() }   // aynı klasörde rename; olmazsa kopyala
-                res = target
-                }
+                    val bm = ImgEdit.render(src, pr, r, c, w, h, fmt == Bitmap.CompressFormat.JPEG, strokes)
+                    try {
+                        tmp.outputStream().use { o -> if (!bm.compress(fmt, if (fmt == Bitmap.CompressFormat.PNG) 100 else 95, o)) throw IOException("cannot encode the picture") }
+                    } finally { bm.recycle() }
+                    if (vaultId != null) {
+                        val node = saveToVault(tmp, ext, replace)
+                        vres = node
+                        res = File(node.name)
+                    } else synchronized(saveLock) {
+                        val target = if (replace) requireNotNull(original) else
+                            File(dir, uniqueName(copyName(name, ext), (dir.list() ?: emptyArray()).toSet(), false))
+                        if (!tmp.renameTo(target)) {
+                            if (strokes.isNotEmpty()) throw IOException("Cannot move the annotated copy into place")
+                            tmp.copyTo(target, replace)
+                        }
+                        res = target
+                    }
+                } finally { tmp.delete() }
             } catch (e: OutOfMemoryError) { err = "Not enough memory for this size"
             } catch (e: Exception) { com.lanshare.app.core.ErrorLog.exception("Image editor", e); err = e.message ?: "error" }
             val rf = res
@@ -353,7 +436,9 @@ class ImageEditActivity : Activity() {
             val vr = vres
             runOnUiThread {
                 saving = false
-                if (!isDestroyed) dlg.dismiss()
+                if (isDestroyed) return@runOnUiThread
+                dlg.dismiss()
+                refreshDoodleControls()
                 if (rf != null) {
                     if (vr == null) MediaScannerConnection.scanFile(applicationContext, arrayOf(rf.path), null, null)
                     Lm.snack(this, if (replace) "Saved" else "Saved: " + rf.name, Toast.LENGTH_SHORT)
@@ -364,8 +449,21 @@ class ImageEditActivity : Activity() {
         }.start()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (doodles == null && !saving) super.onBackPressed() else closeEditor()
+    }
+
+    private fun closeEditor() {
+        if (saving) return
+        if (doodles?.hasStrokes != true) { finish(); return }
+        AppPal.dlg(this).setTitle("Discard doodle?")
+            .setNegativeButton("Keep editing", null)
+            .setPositiveButton("Discard") { _, _ -> finish() }.show()
+    }
+
     override fun onDestroy() {
-        cropV.set(null, RectF(0f, 0f, 1f, 1f))
+        if (::cropV.isInitialized) cropV.set(null, RectF(0f, 0f, 1f, 1f))
         val v = view; val b = base
         if (v != null && v !== b) v.recycle()
         b?.recycle()
@@ -434,7 +532,7 @@ internal object ImgEdit {
      * Tam çözünürlükte işlemi uygular: EXIF yönü -> [rot] çeyrek tur -> [crop] (0..1, döndürülmüş görüntüye göre) -> [outW]x[outH].
      * Kaynak yalnızca çıktıdan küçük düşmeyecek kadar örneklenir; tek geçişte (Canvas) çizilir.
      */
-    fun render(f: File, p: Probe, rot: Int, crop: RectF, outW: Int, outH: Int, whiteBg: Boolean): Bitmap {
+    fun render(f: File, p: Probe, rot: Int, crop: RectF, outW: Int, outH: Int, whiteBg: Boolean, strokes: List<DoodleStroke> = emptyList()): Bitmap {
         val rw = if (rot % 2 == 0) p.ow else p.oh
         val rh = if (rot % 2 == 0) p.oh else p.ow
         val cw = max(1.0, (crop.right - crop.left) * rw.toDouble())
@@ -458,13 +556,14 @@ internal object ImgEdit {
             val cv = Canvas(out)
             if (whiteBg) cv.drawColor(Color.WHITE)
             cv.drawBitmap(bm, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            if (strokes.isNotEmpty()) DoodlePainter().draw(cv, RectF(0f, 0f, outW.toFloat(), outH.toFloat()), strokes)
             return out
         } finally { bm.recycle() }
     }
 }
 
 /** Resmi gösterir, üstüne sürüklenebilir kırpma dikdörtgeni çizer (köşe / kenar = boyutlandır, içi = taşı). [crop] 0..1 normalize. */
-internal class CropView(c: Context) : View(c) {
+internal class CropView(c: Context, private val doodles: ImageDoodles? = null) : View(c) {
     private var bmp: Bitmap? = null
     val crop = RectF(0f, 0f, 1f, 1f)
     private val ir = RectF()                      // resmin görünümdeki dikdörtgeni
@@ -493,7 +592,11 @@ internal class CropView(c: Context) : View(c) {
         ir.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); layoutImg() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        doodles?.cancelStroke()
+        layoutImg()
+    }
 
     private fun cr() = RectF(ir.left + crop.left * ir.width(), ir.top + crop.top * ir.height(), ir.left + crop.right * ir.width(), ir.top + crop.bottom * ir.height())
 
@@ -501,6 +604,7 @@ internal class CropView(c: Context) : View(c) {
         val b = bmp ?: return
         if (ir.isEmpty) return
         cv.drawBitmap(b, null, ir, pBmp)
+        doodles?.let { it.draw(cv, ir); return }
         val c = cr()
         // kırpma dışını karart
         cv.drawRect(ir.left, ir.top, ir.right, c.top, pDim)
@@ -547,6 +651,12 @@ internal class CropView(c: Context) : View(c) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (bmp == null || ir.isEmpty) return false
+        doodles?.let {
+            val handled = it.touch(e, ir)
+            if (handled) invalidate()
+            if (handled && e.actionMasked == MotionEvent.ACTION_UP) onChange?.invoke()
+            return handled
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { mode = hit(e.x, e.y); lx = e.x; ly = e.y; parent?.requestDisallowInterceptTouchEvent(true) }
             MotionEvent.ACTION_MOVE -> if (mode != 0) {

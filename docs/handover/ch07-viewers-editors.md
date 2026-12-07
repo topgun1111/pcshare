@@ -23,6 +23,8 @@ All are plain `Activity` classes (no AppCompat, no Compose), hand-built views, `
 ### 7.3 Image edit (`ImageEditActivity.kt`, 2026-10-08)
 Pencil button in the viewer: rotate left / right, drag-to-crop, resize by px or 100 / 75 / 50 / 25 %. Preview is a 2048 px bitmap; on Save the operations are applied once to the original at full resolution (`ImgEdit.render`: EXIF orientation -> rotation -> crop -> scale, one Canvas pass). Save as copy (`name (edited).ext` next to the original; for peers / SMB / archive entries into `Pictures/LANShare Edited`) or replace the original (this phone, jpg / png / webp only); the viewer reloads the page after a replace and drops the page's OCR cache.
 
+- **Doodle** opens from the photo viewer’s three-dot menu. Coordinates are relative to the oriented photo so completed strokes stay aligned when the display reflows. Save copy uses the editor’s output size limits and writes `name (annotated).ext` next to a local original, in `Pictures/LANShare Edited` for remote and archive photos, or inside the same vault folder. Check color, width, undo, discard, fold/unfold and saved output on a phone.
+
 ### 7.4 PDF viewer (`PdfViewerActivity.kt`)
 - Built on `PdfRenderer` (so: no document search, no in-page selection, no links, and **no streaming** - it needs the whole file).
 - **Viewer 1 (2026-10-10)**: fast scroller (`PdfScrollBar`, right edge, bubble `page / total`); page **overview grid** (▦, 3 columns, 5 from 600 dp; thumbnails 260 px on the `pdf-render` thread, 12 MB cache); **page text** (T): renders the current page up to 2400 px and reads it with OCR into a selectable dialog with Copy / Share (works for scans; OCR, not the PDF's own text).

@@ -228,9 +228,10 @@ class ImageViewerActivity : Activity() {
                 menu.add(0, 2, 1, "Details")
                 menu.add(0, 5, 1, "Rotate left 90\u00b0")
                 menu.add(0, 6, 1, "Rotate right 90\u00b0")
+                menu.add(0, 7, 1, "Doodle")
                 if (!vault) menu.add(0, 4, 2, "To Print space")
                 menu.add(0, 3, 3, "Delete")
-                setOnMenuItemClickListener { mi -> when (mi.itemId) { 1 -> { setSlide(!slide); true }; 2 -> { openInfo(pager.currentItem); true }; 3 -> { deleteCurrent(); true }; 4 -> { addToPrintSpace(); true }; 5 -> { turnCurrent(-1); true }; 6 -> { turnCurrent(1); true }; else -> false } }
+                setOnMenuItemClickListener { mi -> when (mi.itemId) { 1 -> { setSlide(!slide); true }; 2 -> { openInfo(pager.currentItem); true }; 3 -> { deleteCurrent(); true }; 4 -> { addToPrintSpace(); true }; 5 -> { turnCurrent(-1); true }; 6 -> { turnCurrent(1); true }; 7 -> { edit(doodle = true); true }; else -> false } }
             }.show()
         }
         top.addView(back)
@@ -919,7 +920,7 @@ class ImageViewerActivity : Activity() {
 
     // ---------------------------------------------------------------- düzenle (döndür / kırp / boyutlandır)
     /** Vault: the editor works on a short-lived decrypted copy in cacheDir/vt (wiped by the editor, on lock and at process start) and saves back INTO the vault. */
-    private fun editVault(it: Item) {
+    private fun editVault(it: Item, doodle: Boolean, quarter: Int) {
         if (slide) setSlide(false)
         pool.execute {
             try {
@@ -928,16 +929,19 @@ class ImageViewerActivity : Activity() {
                 st.open(VaultMode.idOf(it.url)).use { r -> f.outputStream().use { o -> r.copyTo(o) } }
                 runOnUiThread {
                     if (isDestroyed) f.delete() else startActivityForResult(Intent(this, ImageEditActivity::class.java)
-                        .putExtra(ImageEditActivity.X_SRC, f.path).putExtra(ImageEditActivity.X_VAULT, VaultMode.idOf(it.url)).putExtra(ImageEditActivity.X_NAME, it.name), REQ_EDIT)
+                        .putExtra(ImageEditActivity.X_SRC, f.path).putExtra(ImageEditActivity.X_VAULT, VaultMode.idOf(it.url))
+                        .putExtra(ImageEditActivity.X_NAME, it.name).putExtra(ImageEditActivity.X_DOODLE, doodle)
+                        .putExtra(ImageEditActivity.X_TURN, quarter), REQ_EDIT)
                 }
             } catch (e: Exception) { com.lanshare.app.core.ErrorLog.exception("Image viewer", e); runOnUiThread { Lm.snack(this, "Cannot edit: " + (e.message ?: "error"), Toast.LENGTH_LONG) } }
         }
     }
 
-    private fun edit() {
+    private fun edit(doodle: Boolean = false) {
         val pos = pager.currentItem
         val it = items.getOrNull(pos) ?: return
-        if (vault) { editVault(it); return }
+        val quarter = turned[pos] ?: 0
+        if (vault) { editVault(it, doodle, quarter); return }
         val src = File(File(cacheDir, "img"), "$pos.bin")
         if (pos !in noSave && ((turned[pos] ?: 0) != 0 || pos in saving)) { flushTurns(); Lm.snack(this, "Saving the turn, try again in a moment", Toast.LENGTH_SHORT); return }
         if (!src.isFile) { Lm.snack(this, "Still loading...", Toast.LENGTH_SHORT); return }
@@ -948,14 +952,17 @@ class ImageViewerActivity : Activity() {
                 .putExtra(ImageEditActivity.X_SRC, src.path)
                 .putExtra(ImageEditActivity.X_DEV, u.getQueryParameter("dev") ?: "local")
                 .putExtra(ImageEditActivity.X_PATH, u.getQueryParameter("path") ?: "")
-                .putExtra(ImageEditActivity.X_NAME, it.name), REQ_EDIT)
+                .putExtra(ImageEditActivity.X_NAME, it.name)
+                .putExtra(ImageEditActivity.X_DOODLE, doodle)
+                .putExtra(ImageEditActivity.X_TURN, quarter), REQ_EDIT)
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
-        if (req != REQ_EDIT || res != RESULT_OK || data == null || !data.getBooleanExtra(ImageEditActivity.R_REPLACED, false)) return
-        // özgün dosyanın üstüne yazıldı: bu sayfanın önbelleğini at, yeniden yükle
+        if (req != REQ_EDIT || res != RESULT_OK || data == null) return
         changed = true
+        if (!data.getBooleanExtra(ImageEditActivity.R_REPLACED, false)) return
+        // özgün dosyanın üstüne yazıldı: bu sayfanın önbelleğini at, yeniden yükle
         val pos = pager.currentItem
         val old = items.getOrNull(pos) ?: return
         val nv = if (vault) data.getStringExtra(ImageEditActivity.R_VID) else null   // vault edit-replace: the item got a new id
