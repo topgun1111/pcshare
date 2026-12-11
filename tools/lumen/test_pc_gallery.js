@@ -41,11 +41,14 @@ run().catch(e=>{console.error(e);process.exitCode=1});
 
 function albumFixture(){
   function node(tag,cls='',label=''){
-    const children=[],classes=new Set(cls.split(' '));
+    const children=[],classes=new Set(cls.split(' ')),listeners={};
     const element={tag,cls,label,children,style:{setProperty(){}},dataset:{},isConnected:true,
       clientWidth:360,clientHeight:720,scrollTop:0,
       classList:{add(k){classes.add(k)},toggle(k,on){if(on)classes.add(k);else classes.delete(k)},remove(k){classes.delete(k)}},
       setAttribute(){},removeAttribute(){},
+      addEventListener(event,fn){listeners[event]=fn},
+      removeEventListener(event){delete listeners[event]},
+      dispatch(event){listeners[event]?.()},
       append(...items){children.push(...items);for(const item of items)item.parent=element},
       insertBefore(item,ref){
         const index=children.indexOf(ref);
@@ -54,8 +57,11 @@ function albumFixture(){
         for(const child of added)child.parent=element;
       },
       remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)},
-      getBoundingClientRect(){return {top:0,bottom:120}}};
-    Object.defineProperty(element,'textContent',{set(){children.length=0}});
+      getBoundingClientRect(){
+        const top=classes.has('gc')?Math.floor(this.parent.children.indexOf(this)/3)*120-this.parent.parent.scrollTop:0;
+        return {top,bottom:top+120};
+      }};
+    Object.defineProperty(element,'textContent',{get(){return label},set(value){label=value;children.length=0}});
     Object.defineProperty(element,'firstChild',{get(){return children[0]}});
     return element;
   }
@@ -68,7 +74,8 @@ function albumFixture(){
     disconnect(){this.disconnected=true}
   }
   const env={
-    $:()=>overlay,api,E:node,ic:()=>node('svg'),lmLive:x=>x,LD:(_,fallback)=>fallback,
+    $:()=>overlay,api,E:node,ic:()=>node('svg'),lmLive:x=>x,LD:(key,fallback)=>key==='ls_galsort'?'big':fallback,
+    requestAnimationFrame:fn=>setTimeout(fn,0),cancelAnimationFrame:clearTimeout,
     S:{rg:1},enc:encodeURIComponent,thIO:null,thGet:()=>null,thWatch(){},thEnqueue(j){thumbJobs.push(j)},gFmt(){},holdMenu(cell,_,select){cell.select=select},
     pvOK:()=>false,psOK:()=>false,fmt:n=>String(n),lmGalleryDock(){},
     galFetch(){},pullBind(){},isPc:d=>d.startsWith('smb:'),kind:m=>m.name.endsWith('.jpg')?'img':'other',
@@ -84,8 +91,10 @@ function albumFixture(){
     segment('function galColumns(', '/* ---- image search')+
     "let GALP=null,GALPK=null;return {open:galView,close:galClose,context:()=>GCX};");
   const gallery=create(...Object.values(env));
-  const cells=()=>overlay.children.find(x=>x.cls==='gs').children.find(x=>x.cls==='gg').children.filter(x=>x.cls.split(' ').includes('gc'));
-  return {gallery,overlay,requests,observers,cells,thumbJobs,regenerate:()=>{env.S.rg++;overlay._redraw(true)}};
+  const scroll=()=>overlay.children.find(x=>x.cls==='gs');
+  const cells=()=>scroll().children.find(x=>x.cls==='gg').children.filter(x=>x.cls.split(' ').includes('gc'));
+  const position=()=>overlay.children[0].children.find(x=>x.cls==='gt').children[1].textContent;
+  return {gallery,overlay,requests,observers,cells,scroll,position,thumbJobs,regenerate:()=>{env.S.rg++;overlay._redraw(true)}};
 }
 async function runAlbum(){
   const {gallery,overlay,requests,observers,cells,thumbJobs,regenerate}=albumFixture();
@@ -139,3 +148,43 @@ async function runAlbum(){
   console.log('Album reopen and viewport loading regression: PASS');
 }
 runAlbum().catch(e=>{console.error(e);process.exitCode=1});
+
+
+async function runPosition(){
+  const album={path:'/Pictures/Deep',name:'Deep'};
+  const files=Array.from({length:5000},(_,n)=>({name:n+'.jpg',size:100,mtime:n,dir:false}));
+  const app=albumFixture();
+  app.gallery.open(album);
+  app.requests[0].resolve({items:files});await Promise.resolve();
+  assert.equal(app.position(),'1 / 5,000');
+  for(let i=0;i<150;i++)app.observers.at(-1).callback([{isIntersecting:true}]);
+  app.scroll().scrollTop=1000*120+17;
+  app.scroll().dispatch('scroll');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(app.position(),'3,001 / 5,000');
+  app.gallery.close();
+
+  // Evict the listing cache. The position belongs to the session, not the cache.
+  for(let i=0;i<3;i++){
+    app.gallery.open({...album,path:'/Pictures/'+i});
+    app.requests.at(-1).resolve({items:files.slice(0,1)});await Promise.resolve();
+    app.gallery.close();
+  }
+  app.gallery.open(album);
+  assert.equal(app.cells().length,0);
+  const added=[0,1,2].map(n=>({name:'new'+n+'.jpg',size:200,mtime:5001+n,dir:false}));
+  app.requests.at(-1).resolve({items:[...added,...files]});await Promise.resolve();
+  assert.equal(app.scroll().scrollTop,1001*120+17,'same photo and offset after listing cache eviction');
+  const refresh=app.overlay._reload();
+  app.requests.at(-1).resolve({items:files.slice(1).filter(x=>x.name!=='3000.jpg')});await refresh;
+  assert.equal(app.position(),'3,004 / 4,998','deleted photo falls back to its old index');
+  app.gallery.close();
+
+  const freshApp=albumFixture();
+  freshApp.gallery.open(album);
+  freshApp.requests[0].resolve({items:files});await Promise.resolve();
+  assert.equal(freshApp.scroll().scrollTop,0);
+  assert.equal(freshApp.position(),'1 / 5,000');
+  console.log('Photo album position regression: PASS');
+}
+runPosition().catch(e=>{console.error(e);process.exitCode=1});

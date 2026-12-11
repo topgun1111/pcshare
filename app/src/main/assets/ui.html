@@ -272,7 +272,7 @@ body.selm #list.v-grid .row:not(.sel) .lead::after{content:'';position:absolute;
 #gal .gh{display:flex;align-items:center;gap:var(--sp-1);padding:calc(6px + env(safe-area-inset-top)) 6px 6px;flex:none}
 #gal .gt{flex:1;min-width:0;display:flex;flex-direction:column;padding-left:var(--sp-1)}
 #gal .gt b{font-size:var(--fs-16);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#gal .gt small{font-size:var(--fs-12);color:var(--mut)}
+#gal .gt small{font-size:var(--fs-12);color:var(--mut);font-variant-numeric:tabular-nums}
 #gal .gs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:calc(env(safe-area-inset-bottom) + var(--sp-3))}
 #gal .gg{display:grid;grid-template-columns:repeat(var(--pc,3),1fr);gap:2px}
 @media(min-width:600px){#gal .gg{grid-template-columns:repeat(var(--pc,5),1fr)}}
@@ -2756,6 +2756,7 @@ function galSameFiles(a,b){
 function galBatchSize(cols,width,height){
   return Math.min(300,cols*(Math.ceil(height/Math.max(1,width/cols))+1));
 }
+const galPositions=new Map();   // album positions live only as long as this WebView session
 function galDispose(o){if(o._albumDispose){o._albumDispose();o._albumDispose=null}}
 const cxd=()=>GCX?GCX.dev:S.dev,cxp=()=>GCX?GCX.path:S.path,cxl=()=>GCX?GCX.list:shown();
 function galClose(){const o=$('#gal');galDispose(o);o.style.display='none';o.textContent='';o.classList.remove('selm');o._for=null;o._sel=null;o._pst=null;o._reload=null;o._redraw=null;GCX=null}
@@ -2899,6 +2900,32 @@ function galView(a){
   o._pst=pasteUpd;o._reload=reload;o._alb=a;pasteUpd();
   const status=E('div','ge','Loading album…');status.setAttribute('role','status');sc.insertBefore(status,gg);
   let it=[],n=0,sent=null,io=null,mk0='',tierKey='',tierGen=-1,videoTier=0,photoTier=0,batch=1,grouped=false,groupMode='day',mem=new Map();
+  const positionKey=a.v?null:albumKey,numberFormat=new Intl.NumberFormat();
+  let savedPosition=positionKey===null?null:galPositions.get(positionKey);
+  const tiles=[];
+  let positionFrame=0;
+  const firstVisible=()=>{
+    if(!tiles.length||!sc.clientHeight)return null;
+    const top=sc.getBoundingClientRect().top;
+    // Tile bottoms are ordered even when date headings split the grid.
+    let lo=0,hi=tiles.length-1;
+    while(lo<hi){
+      const mid=(lo+hi)>>1;
+      if(tiles[mid].cell.getBoundingClientRect().bottom<=top)lo=mid+1;else hi=mid;
+    }
+    const {name,cell}=tiles[lo];
+    return {name,index:lo,offset:cell.getBoundingClientRect().top-top};
+  };
+  const showPosition=()=>{
+    const position=firstVisible();
+    if(a.v||!position)return;
+    const label=numberFormat.format(position.index+1)+' / '+numberFormat.format(it.length);
+    if(sb.textContent!==label)sb.textContent=label;
+  };
+  const onScroll=()=>{
+    if(!positionFrame)positionFrame=requestAnimationFrame(()=>{positionFrame=0;showPosition()});
+  };
+  if(!a.v)sc.addEventListener('scroll',onScroll,{passive:true});
   // Keep tile geometry and selection, but only retain decoded images around the viewport.
   let albumThumbIO=null;
   const stopGrid=()=>{
@@ -2914,7 +2941,13 @@ function galView(a){
     },{root:sc,rootMargin:'300px'});
     albumThumbIO=observer;
   };
-  o._albumDispose=stopGrid;
+  o._albumDispose=()=>{
+    const position=positionKey===null?null:firstVisible();
+    if(position)galPositions.set(positionKey,position);
+    if(positionFrame)cancelAnimationFrame(positionFrame);
+    sc.removeEventListener('scroll',onScroll);
+    stopGrid();
+  };
   const mk=m=>{const k=kind(m),c=E('div','gc'+(GS.has(m.name)?' sel':''));els.set(m.name,c);c.append(ic('check','ck'));
     if(k==='vid')c.append(E('span','gd','\u25B6'));else gFmt(c,m.name);
     if(!NOTH.test(m.name)&&(k==='vid'||m.size<30e6)){
@@ -2962,12 +2995,12 @@ function galView(a){
     h.onclick=()=>{const a=mem.get(k)||[];if(!a.length)return;const all=a.every(nm=>GS.has(nm));
       for(const nm of a){if(all)GS.delete(nm);else GS.add(nm);const e=els.get(nm);if(e)e.classList.toggle('sel',!all)}upd()};
     return h};
-  const more=()=>{
-    const end=Math.min(it.length,n+batch),fr=document.createDocumentFragment();
+  const more=(target=n+batch)=>{
+    const end=Math.min(it.length,target),fr=document.createDocumentFragment();
     for(;n<end;n++){
       const item=it[n];
       if(grouped){const key=groupKey(item.mtime);if(key!==mk0){mk0=key;fr.append(mkH(key,groupLabel(item.mtime)))}}
-      fr.append(mk(item));
+      const cell=mk(item);tiles.push({name:item.name,cell});fr.append(cell);
     }
     gg.insertBefore(fr,sent);
     if(n>=it.length&&sent){sent.remove();sent=null}
@@ -2981,13 +3014,12 @@ function galView(a){
     // CSS reflows existing cells for most width changes. Rebuild only if needed to fill the viewport or change thumbnail tiers.
     batch=galBatchSize(cols,width,sc.clientHeight);
     if(resize&&nextTier===tierKey&&tierGen===S.rg){if(sent&&n<batch)more();return}
-    let anchor=null,offset=0,keep=0,oldScroll=0;
-    if((resize||preserve)&&sc.scrollTop){
-      const top=sc.getBoundingClientRect().top;oldScroll=sc.scrollTop;keep=n;
-      for(const [name,cell] of els){const r=cell.getBoundingClientRect();if(r.bottom>top){anchor=name;offset=r.top-top;break}}
-    }
+    const oldScroll=sc.scrollTop;
+    const livePosition=(resize||preserve)&&oldScroll?firstVisible():null;
+    const position=livePosition||savedPosition;
+    const keep=livePosition?n:0;
     tierKey=nextTier;tierGen=S.rg;videoTier=nextVideoTier;photoTier=nextPhotoTier;
-    stopGrid();gg.textContent='';els.clear();hds.clear();n=0;sent=null;mk0='';
+    stopGrid();gg.textContent='';els.clear();tiles.length=0;hds.clear();n=0;sent=null;mk0='';
     const sort=galSort();grouped=sort==='new'||sort==='old';groupMode=galGrp();
     if(snapshot.sort!==sort){galSortList(it);snapshot.sort=sort;snapshot.groupMode=null}
     if(grouped&&snapshot.groupMode!==groupMode){
@@ -3001,13 +3033,18 @@ function galView(a){
     }
     mem=grouped?snapshot.groups:new Map();
     if(!it.length){gg.append(E('div','ge','Nothing here'));return}
-    sent=E('div');sent.style.cssText='height:1px;grid-column:1/-1';gg.append(sent);more();
-    while(n<Math.min(keep,it.length))more();
+    let index=position?it.findIndex(item=>item.name===position.name):-1;
+    if(index<0&&Number.isInteger(position?.index))index=Math.max(0,Math.min(position.index,it.length-1));
+    savedPosition=null;
+    sent=E('div');sent.style.cssText='height:1px;grid-column:1/-1';gg.append(sent);
+    more(Math.max(keep,index+batch,batch));
     if(GS.size)gNum(GS,els);
-    if(oldScroll){
-      const cell=anchor!==null?els.get(anchor):null;
-      sc.scrollTop=cell?sc.scrollTop+cell.getBoundingClientRect().top-sc.getBoundingClientRect().top-offset:oldScroll;
+    if(index>=0){
+      const r=tiles[index].cell.getBoundingClientRect();
+      const offset=Math.max(1-(r.bottom-r.top),Number(position.offset)||0);
+      sc.scrollTop+=r.top-sc.getBoundingClientRect().top-offset;
     }
+    showPosition();
     if(sent){
       if(window.IntersectionObserver){
         const observer=new IntersectionObserver(entries=>{

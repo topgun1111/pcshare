@@ -7,6 +7,12 @@
 
 
 
+## 2026-12-11 - Photo gallery position
+
+### Added
+
+- Photo albums show your current position and return to it when reopened in the same app session.
+
 ## 2026-12-11 - Larger gallery selection buttons
 
 ### Changed
