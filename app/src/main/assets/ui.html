@@ -7018,22 +7018,22 @@ window.addEventListener('scroll',()=>$('#top').classList.toggle('el',(window.scr
 (()=>{const dk=$('#dock');const upd=()=>document.documentElement.style.setProperty('--dockh',(dk.style.display==='none'?0:dk.offsetHeight+12)+'px');
   if(window.ResizeObserver){new ResizeObserver(upd).observe(dk);new ResizeObserver(lmToastClearance).observe($('#fab'))}
   window.addEventListener('resize',()=>{upd();lmToastClearance()});window.addEventListener('orientationchange',()=>setTimeout(()=>{upd();lmToastClearance()},300))})();
-// Android back: close the top-most overlay / search / selection; returns true when it handled the press
-function lsBack(){
+// Back closes the topmost overlay first. Android may then try its cached folder navigation.
+function lsBack(allowNative=false){
   {const dm=document.querySelector('.dsc.lm-split-menu')||document.querySelector('.dsc');if(dm){if(dm._close)dm._close();else dm.remove();return true}}   // the dock "More" popup closes first on Back (it used to stay open over the next screen)
   {const rs=$('#rsh');if(rs){const c=rs.querySelector('.rshc');if(c)c.onclick({target:c});else rs._close();return true}}
   if($('#hmfav')){hmFavClose();return true}
   if(document.body.classList.contains('dopen')&&!document.documentElement.classList.contains('dperm')){drawerClose();return true}
   const pv=$('#pv');if(pv.style.display==='flex'){if(pv._close)pv._close();else{pv.style.display='none';pv.textContent=''}return true}
-  if($('#gal').style.display==='flex'){const g=$('#gal');if(g._sel&&g._sel())return true;galClose();return true}
   for(const id of ['#dlg','#sheet']){const o=$(id);if(o.style.display==='flex'){const cd=o.querySelector('.card');if(cd&&cd._back&&cd._back())return true;   // a sheet with its own pages (Free up space) steps back one page first
     if(o.onclick)o.onclick({target:o});else o.style.display='none';return true}}
+  if($('#gal').style.display==='flex'){const g=$('#gal');if(g._sel&&g._sel())return true;galClose();return true}
   if(DU){const w=(DU.act===2?DU.b:DU.a).contentWindow;try{if(w.lsBack())return true}catch(e){}}
   if(homeOn())return false;   // start menu is the bottom of the stack: Back leaves the app
   if(document.body.classList.contains('srch')){clearQ();render();return true}
   if(S.sel.size){S.sel.clear();render();return true}
   if(galRoot()){homeShow();return true}   // gallery has no parent folder: Back = start menu
-  if(S.path&&S.path!=='/'){go(S.path.slice(0,S.path.lastIndexOf('/'))||'/');return true}
+  if(S.path&&S.path!=='/'){if(allowNative)return 'native';go(S.path.slice(0,S.path.lastIndexOf('/'))||'/');return true}
   if(S.dev==='local'&&!homeOn()){homeShow();return true}   // top of main storage: Back returns to the start menu
   return false}
 

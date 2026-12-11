@@ -7,6 +7,12 @@
 
 
 
+## 2026-12-11 - Printer list Back button
+
+### Fixed
+
+- Android Back closes the printer list first and keeps your current Gallery or File Manager page open.
+
 ## 2026-12-08 - Faster photo doodles
 
 ### Added

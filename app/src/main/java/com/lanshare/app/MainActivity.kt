@@ -1685,7 +1685,16 @@ class MainActivity : Activity() {
         // Never web.goBack(): history still holds the "Starting..." page. Let the UI close its own
         // overlays / selection first; otherwise leave the app (the server keeps running in the service).
         if (!pageReady) { finish(); return }
-        if (::nl.isInitialized && nl.backUp()) return   // plain folder, nothing open: up one level at once (rows from the native cache)
-        web.evaluateJavascript("(window.lsBack?lsBack():false)") { if (it != "true") finish() }
+        web.evaluateJavascript("(window.lsBack?lsBack(true):false)") { result ->
+            when (result) {
+                "true" -> Unit
+                "\"native\"" -> {
+                    if (!::nl.isInitialized || !nl.backUp()) {
+                        web.evaluateJavascript("lsBack()") { if (it != "true") finish() }
+                    }
+                }
+                else -> finish()
+            }
+        }
     }
 }
