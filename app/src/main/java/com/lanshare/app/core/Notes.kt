@@ -53,7 +53,7 @@ object Notes {
 
     private fun fire() { for (l in listeners) try { l() } catch (_: Throwable) {} }
 
-    /** Adds one entry ([out] = sent by this device). The same text twice within 2 s from the same device is kept once. */
+    /** Adds one entry ([out] = sent by this device). Only duplicate incoming text is suppressed. */
     fun add(out: Boolean, peer: String, text: String): Note? {
         if (text.isBlank()) return null
         val t = text
@@ -62,7 +62,7 @@ object Notes {
             ensure()
             val now = System.currentTimeMillis()
             val last = items.lastOrNull()
-            if (last != null && last.out == out && last.peer == peer && last.text == t && now - last.ts < 2000) return last
+            if (!out && last != null && !last.out && last.peer == peer && last.text == t && now - last.ts < 2000) return last
             n = Note(nextId++, now, out, peer, t)
             items.add(n)
             save()

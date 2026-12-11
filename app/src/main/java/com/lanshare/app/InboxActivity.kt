@@ -491,13 +491,15 @@ class InboxActivity : Activity() {
 
     // ---- views
     private fun headLine(n: Notes.Note, color: Int): CharSequence {
-        val a = (if (n.out) "› To " else "● From ") + n.peer
+        val a = (if (n.out) "Sent to " else "● From ") + n.peer
         return SpannableStringBuilder(a).apply {
             setSpan(StyleSpan(Typeface.BOLD), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(ForegroundColorSpan(color), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            val st = length
-            append("  ·  " + whenText(n.ts))
-            setSpan(ForegroundColorSpan(pal.mut), st, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (!n.out) {
+                val st = length
+                append("  ·  " + whenText(n.ts))
+                setSpan(ForegroundColorSpan(pal.mut), st, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     }
 
@@ -616,6 +618,14 @@ class InboxActivity : Activity() {
             if (link != null) hdr.addView(act("Open link", "Open link") { if (!ClipPush.open(this@InboxActivity, link)) toast("No app can open this link") })
             hdr.addView(act("⋮", "More actions for this message") { actions(n) })
             content.addView(hdr)
+            if (n.out && n.ts > 0) {
+                content.addView(TextView(this@InboxActivity).apply {
+                    text = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(n.ts))
+                    LumenTypography.fit(this, 12f)
+                    setTextColor(pal.mut)
+                    setPadding(0, 0, 0, dp(4))
+                })
+            }
 
             for ((i, b) in blocksFor(n).withIndex()) {
                 val v: View = when (b) {

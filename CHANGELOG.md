@@ -7,6 +7,12 @@
 
 
 
+## 2026-12-11 - Message send confirmation
+
+### Added
+
+- Messages shows “Sent to” with the device name and the full date and time after a successful send, even when you send the same text twice.
+
 ## 2026-12-11 - Recycle Bin deletion progress
 
 ### Changed
