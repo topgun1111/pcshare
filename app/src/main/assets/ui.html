@@ -286,6 +286,8 @@ body.selm #list.v-grid .row:not(.sel) .lead::after{content:'';position:absolute;
 #gal .ge{grid-column:1/-1;padding:var(--sp-12) var(--sp-4);text-align:center;color:var(--mut)}
 #gal .gh.sl{display:none;background:var(--sel);color:var(--onsel);border-radius:0 0 var(--r-xl) var(--r-xl);padding-bottom:var(--sp-2);box-shadow:0 3px 10px #0003;position:relative;z-index:2}#gal.selm .gh{display:none}#gal.selm .gh.sl{display:flex;animation:gbdn var(--d-base) ease-out}
 #gal .gh.sl h2{flex:1;font-size:var(--fs-20);font-weight:600;margin:0 0 0 var(--sp-1);font-variant-numeric:tabular-nums}
+#gal .gh.sl .gt h2{margin:0}
+#gal .gh.sl .gt small{color:inherit}
 #gal .gc img{transition:transform var(--d-fast) ease,border-radius var(--d-fast) ease}
 #gal .gc.sel img{transform:scale(.82);border-radius:var(--r-m)}
 #gal .gc .ck{display:none;position:absolute;top:7px;left:7px;width:24px;height:24px;padding:var(--sp-1);border-radius:var(--r-full);background:var(--ac);color:var(--onac);box-shadow:0 0 0 2px #fff,0 1px 5px #0007;z-index:2;animation:gbpop var(--d-fast) ease-out}
@@ -2827,7 +2829,11 @@ function galView(a){
   tw.append(tt,sb);hd.append(bk,tw);if(rem&&!a.v&&!isPc(D)){const rs=E('button','ibtn');rs.append(ic('sparkle'));rs.setAttribute('aria-label','AI search');rs.onclick=()=>risView(D,devName(D),a.path,a.name);hd.append(rs)}hd.append(tn);sc.append(gg);
   // press-and-hold selection, same scheme as the file browser: header turns into a count bar, actions sit in a bottom bar
   const GS=new Set(),els=new Map(),sh=E('div','gh sl'),sx=E('button','ibtn'),sn=lmLive(E('h2')),sa=E('button','ibtn'),gb=E('div','gb media-actions');
-  sx.append(ic('close'));sx.setAttribute('aria-label','Cancel selection');sa.append(ic('selall'));sa.setAttribute('aria-label','Select all');sh.append(sx,sn,sa);
+  sx.append(ic('close'));sx.setAttribute('aria-label','Cancel selection');sa.append(ic('selall'));sa.setAttribute('aria-label','Select all');
+  const selectedPosition=a.v?null:E('small');
+  if(selectedPosition){
+    const heading=E('div','gt');heading.append(sn,selectedPosition);sh.append(sx,heading,sa);
+  }else sh.append(sx,sn,sa);
   const pb=E('div','gptr'),pst=E('div','gpst');pb.append(E('div'));o.append(hd,sh,pb,sc,gb,pst);
   let LIST=[],galleryCopyBusy=false,snapshot=null,pending=null,request=0,byName=new Map();const gp=()=>[...GS].map(n=>jn(a.path,n)),gi=()=>[...GS].map(n=>byName.get(n)).filter(Boolean);   // selection order (tap order), not list order: it is the order they print / are added
   const clr=()=>{if(!GS.size)return false;GS.clear();els.forEach(e=>e.classList.remove('sel'));upd();return true};o._sel=clr;
@@ -2918,9 +2924,10 @@ function galView(a){
   };
   const showPosition=()=>{
     const position=firstVisible();
-    if(a.v||!position)return;
+    if(!selectedPosition||!position)return;
     const label=numberFormat.format(position.index+1)+' / '+numberFormat.format(it.length);
     if(sb.textContent!==label)sb.textContent=label;
+    if(selectedPosition.textContent!==label)selectedPosition.textContent=label;
   };
   const onScroll=()=>{
     if(!positionFrame)positionFrame=requestAnimationFrame(()=>{positionFrame=0;showPosition()});

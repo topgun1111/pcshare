@@ -7,6 +7,12 @@
 
 
 
+## 2026-12-11 - Photo position during selection
+
+### Changed
+
+- The live photo position stays visible while you select photos and scroll.
+
 ## 2026-12-11 - Photo gallery position
 
 ### Added

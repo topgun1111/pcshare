@@ -93,7 +93,7 @@ function albumFixture(){
   const gallery=create(...Object.values(env));
   const scroll=()=>overlay.children.find(x=>x.cls==='gs');
   const cells=()=>scroll().children.find(x=>x.cls==='gg').children.filter(x=>x.cls.split(' ').includes('gc'));
-  const position=()=>overlay.children[0].children.find(x=>x.cls==='gt').children[1].textContent;
+  const position=(selected=false)=>overlay.children[selected?1:0].children.find(x=>x.cls==='gt').children[1].textContent;
   return {gallery,overlay,requests,observers,cells,scroll,position,thumbJobs,regenerate:()=>{env.S.rg++;overlay._redraw(true)}};
 }
 async function runAlbum(){
@@ -158,9 +158,14 @@ async function runPosition(){
   app.requests[0].resolve({items:files});await Promise.resolve();
   assert.equal(app.position(),'1 / 5,000');
   for(let i=0;i<150;i++)app.observers.at(-1).callback([{isIntersecting:true}]);
+  app.cells()[0].select();
+  app.cells()[1].select();
+  assert.equal(app.position(true),'1 / 5,000');
   app.scroll().scrollTop=1000*120+17;
   app.scroll().dispatch('scroll');
   await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(app.position(true),'3,001 / 5,000','position follows scrolling with multiple photos selected');
+  app.overlay._sel();
   assert.equal(app.position(),'3,001 / 5,000');
   app.gallery.close();
 
