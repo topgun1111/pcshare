@@ -28,6 +28,7 @@ function checkDock(errors) {
   const gallery=document.getElementById('gal');
   const bar=gallery.querySelector('.gb');
   gallery.classList.add('selm');
+  bar.classList.add('media-actions');
   gallery.style.display='flex';
   bar.style.width='168px';
   render(bar,set,[transfer]);
@@ -35,6 +36,17 @@ function checkDock(errors) {
   const more=buttons.find(button=>button.title==='More');
   if(buttons.length!==3||buttons.at(-1)?.title!=='del'||!more) fail('rendered slots are out of order');
   if(buttons.some(button=>button.offsetHeight<72||button.offsetWidth<48)) fail('rendered touch target is too small');
+  const fileDock=document.getElementById('dock');
+  const fileBar=make('div');fileBar.id='bar';
+  fileBar.style.width=bar.style.width;
+  fileDock.append(fileBar);
+  document.body.classList.add('selm');
+  render(fileBar,set,[transfer]);
+  const dimensions=el=>[el.offsetHeight,el.querySelector('.ii').offsetWidth,el.querySelector('.ii').offsetHeight].join(',');
+  if(dimensions(buttons[0])!==dimensions(fileBar.firstElementChild)||
+    buttons[0].offsetHeight!==Math.min(144,Math.round(innerHeight*.4))) fail('gallery actions do not match the enlarged file dock');
+  fileBar.remove();
+  document.body.classList.remove('selm');
   if(more){
     more.click();
     const popup=document.querySelector('.lm-dock-menu');
@@ -46,6 +58,7 @@ function checkDock(errors) {
     if(selected!=='send'||popup?.isConnected||document.activeElement!==more) fail('overflow lost its callback or focus return');
   }
   gallery.classList.remove('selm');
+  bar.classList.remove('media-actions');
   gallery.style.removeProperty('display');
   bar.style.removeProperty('width');
   bar.textContent='';

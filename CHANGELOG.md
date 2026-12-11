@@ -7,6 +7,12 @@
 
 
 
+## 2026-12-11 - Larger gallery selection buttons
+
+### Changed
+
+- Photo and video galleries now use the same larger selection buttons and icons as File Manager after a long press.
+
 ## 2026-12-11 - Printer list Back button
 
 ### Fixed

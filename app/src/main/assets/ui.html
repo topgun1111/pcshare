@@ -1189,12 +1189,12 @@ html.lm-native-modal:not([data-glass=f3]) #dlg .dcard{
 #dock #bar .ib .ii,#gal .gb .ib .ii{width:min(56px,100%);height:32px;border-radius:var(--r-full)}
 #dock #bar .ib .ii svg,#gal .gb .ib .ii svg{width:24px;height:24px;min-height:0;padding:0}   /* svg.li also matches the list-row class .li (min-height 56): reset */
 #dock #clip{margin:var(--sp-2) var(--sp-2) 0}
-/* File selection opened by a long press uses larger actions within the available viewport. */
-body.selm #dock{max-height:50dvh;overflow-y:auto}
-body.selm #dock #bar .ib{min-height:min(144px,40dvh)}
-body.selm #dock #bar .ib small{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
-body.selm #dock #bar .ib .ii{width:min(112px,100%);height:min(64px,18dvh);flex-shrink:0}
-body.selm #dock #bar .ib .ii svg{width:min(48px,100%);height:min(48px,14dvh)}
+/* File and gallery selection opened by a long press uses larger actions within the available viewport. */
+body.selm #dock,#gal.selm .gb.media-actions{max-height:50dvh;overflow-y:auto}
+:is(body.selm #dock #bar,#gal.selm .gb.media-actions) .ib{min-height:min(144px,40dvh)}
+:is(body.selm #dock #bar,#gal.selm .gb.media-actions) .ib small{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+:is(body.selm #dock #bar,#gal.selm .gb.media-actions) .ib .ii{width:min(112px,100%);height:min(64px,18dvh);flex-shrink:0}
+:is(body.selm #dock #bar,#gal.selm .gb.media-actions) .ib .ii svg{width:min(48px,100%);height:min(48px,14dvh)}
 /* Print space and the galleries use the file-browser dock geometry and a G2 fill. */
 #gal .gb{margin:var(--sp-3) var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom));padding:0;gap:0;overflow:hidden;border:0;border-radius:var(--r-xl);background:var(--cont);box-shadow:0 0 0 .5px color-mix(in srgb,var(--edge) 60%,transparent),var(--e3)}
 @supports(background:color-mix(in srgb,red 50%,blue)){
@@ -2825,7 +2825,7 @@ function galView(a){
   const tn=E('button','ibtn');tn.append(ic('tune'));tn.setAttribute('aria-label','Size and sort');tn.onclick=()=>galOpts(gg,()=>{if(o._redraw)o._redraw()});
   tw.append(tt,sb);hd.append(bk,tw);if(rem&&!a.v&&!isPc(D)){const rs=E('button','ibtn');rs.append(ic('sparkle'));rs.setAttribute('aria-label','AI search');rs.onclick=()=>risView(D,devName(D),a.path,a.name);hd.append(rs)}hd.append(tn);sc.append(gg);
   // press-and-hold selection, same scheme as the file browser: header turns into a count bar, actions sit in a bottom bar
-  const GS=new Set(),els=new Map(),sh=E('div','gh sl'),sx=E('button','ibtn'),sn=lmLive(E('h2')),sa=E('button','ibtn'),gb=E('div','gb');
+  const GS=new Set(),els=new Map(),sh=E('div','gh sl'),sx=E('button','ibtn'),sn=lmLive(E('h2')),sa=E('button','ibtn'),gb=E('div','gb media-actions');
   sx.append(ic('close'));sx.setAttribute('aria-label','Cancel selection');sa.append(ic('selall'));sa.setAttribute('aria-label','Select all');sh.append(sx,sn,sa);
   const pb=E('div','gptr'),pst=E('div','gpst');pb.append(E('div'));o.append(hd,sh,pb,sc,gb,pst);
   let LIST=[],galleryCopyBusy=false,snapshot=null,pending=null,request=0,byName=new Map();const gp=()=>[...GS].map(n=>jn(a.path,n)),gi=()=>[...GS].map(n=>byName.get(n)).filter(Boolean);   // selection order (tap order), not list order: it is the order they print / are added
