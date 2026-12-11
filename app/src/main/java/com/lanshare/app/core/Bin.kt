@@ -183,6 +183,7 @@ object Bin {
     // ---- background task: restore / delete / empty run on their own thread, the UI polls [status] and shows the progress
     class Task(val op: String, @Volatile var total: Int, @Volatile var totalBytes: Long = 0L) {
         @Volatile var done = 0
+        @Volatile var failed = 0
         @Volatile var bytes = 0L          // size of the entries finished so far (of [totalBytes])
         @Volatile var cur = ""            // name of the entry being handled right now
         val started = System.currentTimeMillis()
@@ -191,9 +192,9 @@ object Bin {
         val errors = java.util.Collections.synchronizedList(ArrayList<String>())
         val paths = java.util.Collections.synchronizedList(ArrayList<String>())
         val gone = java.util.Collections.synchronizedList(ArrayList<String>())   // ids already out of the bin (the page removes those rows live)
-        fun toJson(): JSONObject = JSONObject().put("op", op).put("total", total).put("done", done).put("running", running)
+        @Synchronized fun toJson(): JSONObject = JSONObject().put("op", op).put("total", total).put("done", done).put("failed", failed).put("running", running).put("cancel", cancel)
             .put("bytes", bytes).put("totalBytes", totalBytes).put("cur", cur).put("started", started).put("now", System.currentTimeMillis())
-            .put("errors", org.json.JSONArray(errors.toList())).put("paths", org.json.JSONArray(paths.toList())).put("gone", org.json.JSONArray(gone.toList()))
+            .put("errors", org.json.JSONArray(errors.toList())).put("paths", org.json.JSONArray(synchronized(paths) { paths.toList() })).put("gone", org.json.JSONArray(synchronized(gone) { gone.toList() }))
     }
     @Volatile private var task: Task? = null
 
@@ -215,29 +216,40 @@ object Bin {
                 t.total = ids.size
                 val info = try { list().associateBy { it.id } } catch (_: Exception) { emptyMap() }
                 t.totalBytes = ids.sumOf { info[it]?.size ?: 0L }
-                val finish = { id: String ->
+                fun process(id: String, action: () -> Unit) {
                     t.cur = info[id]?.name ?: ""
-                    val sz = info[id]?.size ?: 0L
-                    synchronized(t) { t.done++; t.bytes += sz }
+                    var failure: Exception? = null
+                    try { action() } catch (e: Exception) { failure = e }
+                    synchronized(t) {
+                        if (failure == null) t.bytes += info[id]?.size ?: 0L
+                        else {
+                            t.failed++
+                            if (t.errors.size < 20) t.errors.add(errText(failure))
+                        }
+                        t.done++
+                    }
                 }
                 if (op == "restore") {   // one at a time: the first restored path decides where the "tap to open" toast goes
                     for (id in ids) {
                         if (t.cancel) break
-                        t.cur = info[id]?.name ?: ""
-                        try { t.paths.add(restore(id)); t.gone.add(id) } catch (x: Exception) { if (t.errors.size < 20) t.errors.add(errText(x)) }
-                        finish(id)
+                        process(id) { t.paths.add(restore(id)); t.gone.add(id) }
                     }
                 } else {   // delete / empty: several entries are wiped at the same time (each is detached first, so its row leaves the list at once)
                     val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(4, maxOf(1, ids.size)))
                     try {
                         for (id in ids) pool.execute {
                             if (t.cancel) return@execute   // cancelled: entries not started yet stay in the bin
-                            t.cur = info[id]?.name ?: ""
-                            try { val d = detach(id); t.gone.add(id); wipe(d) } catch (x: Exception) { if (t.errors.size < 20) t.errors.add(errText(x)) }
-                            finish(id)
+                            process(id) {
+                                val detached = detach(id)
+                                if (detached.name.startsWith(".del-")) t.gone.add(id)
+                                wipe(detached)
+                                if (!detached.name.startsWith(".del-")) t.gone.add(id)
+                            }
                         }
                     } finally { pool.shutdown(); try { pool.awaitTermination(7, java.util.concurrent.TimeUnit.DAYS) } catch (_: InterruptedException) { } }
                 }
+            } catch (e: Exception) {
+                synchronized(t) { if (t.errors.size < 20) t.errors.add(errText(e)) }
             } finally { t.cur = ""; t.running = false }
         }, "bin-$op").also { it.isDaemon = true; it.start() }
         return t

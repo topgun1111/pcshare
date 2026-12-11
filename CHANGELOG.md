@@ -7,6 +7,13 @@
 
 
 
+## 2026-12-11 - Recycle Bin deletion progress
+
+### Changed
+
+- Empty bin and Delete forever show a visible progress card with deleted items, size, elapsed time, and the current item.
+- Cancelling shows how many items were deleted before the operation stopped.
+
 ## 2026-12-11 - Photo position during selection
 
 ### Changed

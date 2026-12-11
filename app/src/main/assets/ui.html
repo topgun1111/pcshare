@@ -510,7 +510,7 @@ body.kid #list .row.sel{touch-action:none}
 @keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(40px);opacity:.4}}
 #sheet .card{background:var(--cont);width:100%;max-height:85vh;overflow:auto;overscroll-behavior:contain;padding:var(--sp-2) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom));border-radius:var(--r-xxl) var(--r-xxl) 0 0;display:flex;flex-direction:column;gap:var(--sp-1);animation:up var(--d-base) ease-out}
 #sheet .card>*{flex-shrink:0}
-.bpr{display:none;flex-direction:column;gap:var(--sp-1);min-width:0;flex:1}.bpr .bpt{font-size:var(--fs-14);font-weight:600}.bpr .bpb{height:8px;border-radius:var(--r-xs);background:var(--bd);overflow:hidden}.bpr .bpb i{display:block;height:100%;width:0;background:var(--ac);transition:width var(--d-med)}.bpr .bpd{color:var(--mut);font-size:var(--fs-12);white-space:pre-line;overflow:hidden;text-overflow:ellipsis;word-break:break-word}.bpr .tbtn{align-self:flex-start}.bpc{background:#2e3133;color:#f0f0f0;border-radius:var(--r-m);padding:var(--sp-3) var(--sp-4);box-shadow:var(--sh)}.bpc .bpd{color:#b8bcc0}.bpc .bpb{background:#ffffff26}.bpc .tbtn{color:#f0f0f0}
+.bpr{display:none;flex-direction:column;gap:var(--sp-1);min-width:0;flex:1}.bpr .bpt{font-size:var(--fs-14);font-weight:600}.bpr .bpb{height:8px;border-radius:var(--r-xs);background:var(--bd);overflow:hidden}.bpr .bpb i{display:block;height:100%;width:0;background:var(--ac);transition:width var(--d-med)}.bpr .bpd{color:var(--mut);font-size:var(--fs-12);white-space:pre-line;overflow:hidden;text-overflow:ellipsis;word-break:break-word}.bpr .tbtn{align-self:flex-start}.bpc{background:var(--cont);color:var(--fg);border:1px solid var(--bd);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-4);box-shadow:var(--sh)}.bpc .bpb{height:12px}.bpc .bpt{font-variant-numeric:tabular-nums}.bpc .bpd{overflow-wrap:anywhere}
 .pj .pjh{display:flex;align-items:baseline;gap:var(--sp-2)}.pj .pjh h3{flex:1;margin:0}.pj .pjp{font-size:var(--fs-20);font-weight:600;font-variant-numeric:tabular-nums;color:var(--ac)}
 .pj .pjs{color:var(--mut);font-size:var(--fs-12);margin:2px 0 var(--sp-2);overflow-wrap:anywhere}.pj .pjb{height:8px;border-radius:var(--r-xs);background:var(--bd);overflow:hidden;margin:0 0 var(--sp-2)}.pj .pjb i{display:block;height:100%;width:0;background:var(--ac);border-radius:var(--r-xs);transition:width var(--d-med)}
 .pj .pjn{background:var(--bg);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}.pj .pjnn{font-size:var(--fs-14);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pj .pjnb{height:3px;border-radius:var(--r-xs);background:var(--bd);overflow:hidden;margin:var(--sp-1) 0 var(--sp-1)}.pj .pjnb i{display:block;height:100%;width:0;background:var(--ac);transition:width var(--d-med)}.pj .pjn small{color:var(--mut);font-size:var(--fs-12)}
@@ -2489,7 +2489,7 @@ function nlLay(force){if(!NL||!NLL)return;
   const fp=fabRect&&fabRect.width>0&&fabRect.height>0?Math.min(H,Math.max(0,bottom-fabRect.top)):0;
   const full=vis($('#pv'))||vis($('#dual'))||vis($('#gal'))||vis($('#home'));                       // full-screen viewers: hide the native list
   const holes=[];let dm=0,ps=0;
-  ['#fab','#toast','#dlw','#jb','#jp','#ubn'].forEach(q=>{if(NLCH&&!LMLARGE&&!document.documentElement.classList.contains('lm-compact-toolbar')&&NLCHJ!=='0'&&(q==='#fab'||(q==='#toast'&&vis($('#tp')))||q==='#dlw'))return;const e=$(q);if(!vis(e))return;const b=e.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])});
+  ['#fab','#toast','#dlw','#dlw .bpc','#jb','#jp','#ubn'].forEach(q=>{if(NLCH&&!LMLARGE&&!document.documentElement.classList.contains('lm-compact-toolbar')&&NLCHJ!=='0'&&(q==='#fab'||(q==='#toast'&&vis($('#tp')))||q==='#dlw'))return;const e=$(q);if(!vis(e))return;const b=e.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])});
   ['#sheet','#dlg','#pcs','#pq'].forEach(q=>{const e=$(q);if(vis(e)){dm=Math.max(dm,0.42);ps=1;const c=e.firstElementChild;if(c){const b=c.getBoundingClientRect();holes.push([b.left,b.top,b.right,b.bottom])}}});
   {const dc=$('.dsc'),dmn=dc&&vis(dc)?dc.querySelector('.dmn'):null;if(dc&&vis(dc)){dm=Math.max(dm,0.18);ps=1}   /* popup scrim lives in the page: send ALL touches to it, or a tap outside the menu lands on the native list and the menu never closes */
     if(dmn){const b=dmn.getBoundingClientRect();if(b.width>0&&b.height>0)holes.push([b.left-8,b.top-8,b.right+8,b.bottom+8])}}   // dock "More" popup: the native list would otherwise cover it
@@ -6291,18 +6291,37 @@ let BINTOK=null;
 /* ONE progress block for every Recycle bin task (sidebar bin and Free up space use it): title + %, bar, items / bytes / time / current item, Cancel. show(task) updates it, show(null) hides it. */
 function binProgress(){
   const el=E('div','bpr'),tt=E('div','bpt'),bb=E('div','bpb'),fl=E('i'),dt=E('div','bpd'),cx=E('button','tbtn','Cancel');
+  bb.setAttribute('role','progressbar');bb.setAttribute('aria-valuemin','0');bb.setAttribute('aria-valuemax','100');
   bb.append(fl);el.append(tt,bb,dt,cx);
   const secs=ms=>{const x=Math.max(0,Math.round(ms/1000));return x<60?x+' s':Math.floor(x/60)+' min '+(x%60)+' s'};
-  const unit=n=>n+' item'+(n===1?'':'s');
-  cx.onclick=()=>{cx.disabled=true;cx.textContent='Cancelling\u2026';api('POST','/api/bin',{op:'cancel'}).catch(()=>{})};
+  cx.onclick=async()=>{
+    cx.disabled=true;cx.textContent='Stopping…';
+    try{await api('POST','/api/bin',{op:'cancel'})}
+    catch(e){cx.disabled=false;cx.textContent='Cancel';toast(e.message,5000)}
+  };
   return{el,show(t){
     if(!t||!t.running){el.style.display='none';cx.disabled=false;cx.textContent='Cancel';return}
     el.style.display='flex';
-    const byB=t.totalBytes>0,pc=byB?Math.min(100,Math.round(t.bytes*100/t.totalBytes)):(t.total?Math.round(t.done*100/t.total):0);
-    const el0=(t.now||0)-(t.started||0),rate=t.bytes>0&&el0>1500?t.bytes/el0:0,left=rate&&byB?(t.totalBytes-t.bytes)/rate:0;
-    const verb={restore:'Restoring',purge:'Deleting',empty:'Emptying the bin'}[t.op]||'Working';
-    tt.textContent=verb+' \u00b7 '+pc+'%';fl.style.width=pc+'%';
-    dt.textContent=(t.op==='restore'?unit(t.done)+' of '+t.total+' restored':unit(t.done)+' of '+t.total+' deleted')+(byB?' \u00b7 '+fmt(t.bytes)+' of '+fmt(t.totalBytes):'')+' \u00b7 '+secs(el0)+(left>1500?' \u00b7 about '+secs(left)+' left':'')+(t.cur?'\n'+t.cur:'')}}}
+    const pc=t.total?Math.min(100,Math.floor(t.done*100/t.total)):0;
+    const verb={restore:'Restoring',purge:'Deleting',empty:'Emptying the Recycle Bin'}[t.op]||'Working';
+    const elapsed=(t.now||0)-(t.started||0);
+    cx.disabled=!!t.starting||!!t.cancel||cx.textContent==='Stopping…';
+    if(t.cancel)cx.textContent='Stopping…';
+    tt.textContent=t.cancel?'Finishing items already started…':verb+(t.total?' · '+pc+'%':'…');
+    bb.setAttribute('aria-label',verb);
+    if(t.total)bb.setAttribute('aria-valuenow',String(pc));else bb.removeAttribute('aria-valuenow');
+    fl.style.width=pc+'%';
+    const success=t.done-(t.failed||0);
+    const count=t.total?success.toLocaleString()+' of '+t.total.toLocaleString()+(t.op==='restore'?' restored':' deleted'):'Preparing items…';
+    dt.textContent=count+(t.failed?' · '+t.failed+' failed':'')+(t.totalBytes?' · '+fmt(t.bytes)+' of '+fmt(t.totalBytes):'')+
+      (elapsed>=1000?' · '+secs(elapsed):'')+(t.cur?'\n'+t.cur:'');
+  }}
+}
+function binResult(t,success){
+  if(t?.errors?.length)toast((t.failed||t.errors.length)+' failed · '+t.errors[0],7000);
+  else if(t?.cancel&&t.done<t.total)toast('Stopped · '+t.done+' of '+t.total+(t.op==='restore'?' restored':' deleted'),5000);
+  else success();
+}
 /* ---- Free up space (HANDOVER 12.10): scan result of GET /api/cleanup (big files, old downloads, installers, recycle bin) + duplicates; deleting = normal /api/rm (-> Recycle bin) ---- */
 async function openFreeUp(){
   const o=$('#sheet');o.textContent='';o.style.display='flex';
@@ -6399,11 +6418,10 @@ async function openFreeUp(){
     async function follow(t){
       show(t);let last=t;
       try{while(t&&t.running&&live()){await new Promise(r=>setTimeout(r,350));
-        const r=await api('GET','/api/bin?items=0',null,8000);t=r.task||{running:false,done:last.done,total:last.total,bytes:last.bytes,totalBytes:last.totalBytes,errors:[]};last=t;if(live())show(t)}}
-      catch(e){if(live())toast('\u26a0 '+e.message,5000)}
+        const r=await api('GET','/api/bin?items=0',null,8000);t=r.task;if(!t)throw new Error('Recycle Bin progress unavailable');last=t;if(live())show(t)}}
+      catch(e){if(live()){show(null);row.style.display='flex';toast(e.message,5000)}return}
       if(!live())return;show(null);row.style.display='flex';
-      if(last.errors&&last.errors.length)toast('\u26a0 '+last.errors.length+' failed: '+last.errors[0],7000);
-      else toast('Bin emptied \u00b7 '+plural(last.done,'item')+(last.totalBytes?' \u00b7 '+fmt(last.bytes)+' freed':''),3500);
+      binResult(last,()=>toast('Bin emptied · '+plural(last.done,'item')+(last.totalBytes?' · '+fmt(last.bytes)+' freed':''),3500));
       start()}
     em.onclick=async()=>{if(!await dlg({kind:'warn',title:'Empty the Recycle bin?',msg:'Deletes '+plural(R.bin.items,'item')+' for good.',ok:'Empty',danger:true}))return;
       let r;try{r=await api('POST','/api/bin',{op:'empty'},15000)}catch(e){toast('\u26a0 '+e.message,5000);return}
@@ -6478,23 +6496,24 @@ const binRoot=()=>S.dev==='local'&&S.path===BINP;
 function openBin(){openLoc('local',BINP)}
 const binLbl=(segs)=>inBin()&&segs.length?['Recycle bin'].concat(segs.slice(1)):segs;
 async function binDo(op,ids){   // restore / purge / empty: start the task, show the progress card (like other jobs), then reload the folder
-  const BP=binProgress(),card=E('div','bpc');card.style.display='none';card.append(BP.el);$('#dlw').append(card);
+  if($('#dlw .bpc'))return;
+  const BP=binProgress(),card=E('div','bpc');card.append(BP.el);$('#dlw').append(card);
   let open=null,seen=0;
   const live=t=>{const g=t&&t.gone;if(!g||g.length<=seen||!binRoot())return;seen=g.length;const gs=new Set(g);   // rows leave the list while the bin is being emptied
     S.items=S.items.filter(i=>!i.bid||!gs.has(i.bid));S.sel=new Set([...S.sel].filter(n=>vis().find(i=>i.name===n)));render()};   // no vibration per deleted row
   try{const n0=op==='empty'?S.items.length:ids.length;   // the progress card is up before the phone has answered
-    card.style.display='block';BP.show({running:true,op:op,total:n0,done:0,bytes:0,totalBytes:0,started:Date.now(),now:Date.now()});if(op==='restore')hp('click');
-    const r=await api('POST','/api/bin',{op:op,ids:ids},15000);let t=r&&r.task;
+    BP.show({running:true,starting:true,op:op,total:n0,done:0,bytes:0,totalBytes:0,started:Date.now(),now:Date.now()});if(op==='restore')hp('click');
+    const r=await api('POST','/api/bin',{op:op,ids:ids},15000);let t=r.task;
+    if(!t)throw new Error('Recycle Bin progress unavailable');
     if(t&&t.running)BP.show(t);live(t);
-    while(t&&t.running){await new Promise(x=>setTimeout(x,150));const q=await api('GET','/api/bin?items=0',null,8000);t=q.task||{running:false,done:ids.length,errors:[]};BP.show(t);live(t)}
+    while(t&&t.running){await new Promise(x=>setTimeout(x,150));const q=await api('GET','/api/bin?items=0',null,8000);t=q.task;if(!t)throw new Error('Recycle Bin progress unavailable');BP.show(t);live(t)}
     live(t);if(op==='restore'||(t&&t.errors&&t.errors.length))hp(t&&t.errors&&t.errors.length?'error':'success');   // deleting from the bin is silent
-    const n=(t&&t.done)||ids.length;
-    if(t&&t.errors&&t.errors.length)toast('\u26a0 '+t.errors.length+' failed: '+t.errors[0],7000);
-    else if(op==='restore'){const p=t&&t.paths&&t.paths.length?(t.paths[0].slice(0,t.paths[0].lastIndexOf('/'))||'/'):'';
+    const n=t?.done??0;
+    binResult(t,()=>{if(op==='restore'){const p=t&&t.paths&&t.paths.length?(t.paths[0].slice(0,t.paths[0].lastIndexOf('/'))||'/'):'';
       toast('Restored '+n+' item'+(n===1?'':'s')+(p?' to '+p+' \u00b7 tap to open':''),p?6000:3500);if(p)open=p}
-    else toast(op==='empty'?'Recycle bin emptied':'Deleted '+n+' item'+(n===1?'':'s')+' forever',3500)}
+    else toast(op==='empty'?'Recycle bin emptied':'Deleted '+n+' item'+(n===1?'':'s')+' forever',3500)})}
   catch(e){toast('\u26a0 '+e.message,6000)}
-  card.remove();S.sel.clear();if(inBin())load();else renderBar();
+  card.remove();if(inBin()){S.sel.clear();load()}else renderBar();
   const tz=$('#toast');if(open){tz.onclick=()=>{tz.onclick=null;tz.style.display='none';openLoc('local',open)};setTimeout(()=>{tz.onclick=null},6100)}}
 async function binEmpty(){
   const n=S.items.length;if(!n)return toast('The recycle bin is empty',2000);

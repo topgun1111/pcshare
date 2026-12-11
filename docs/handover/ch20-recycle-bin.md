@@ -6,6 +6,8 @@
 > - Goal (owner): the Recycle bin opens like a normal file browser (folders you can enter, same icons / thumbnails / viewers / Copy / sort / view modes), not a flat list. Four parts, one per session; plan + decisions + next prompt in **chapter 20**.
 > - **State:** Parts 1-3 coded 2026-11-05, not compiled (Part 3 = `ui.html`: read-only actions inside deleted folders, progress card, restore toast). Next: Part 4 (polish + checks).
 
+**Deletion progress (2026-12-11).** The native file list leaves room for the WebView progress card and routes Cancel taps to it. The bar tracks completed attempts by entry. The card reports successful deletes and failures separately. Cancel lets active entries finish and leaves queued entries in the bin.
+
 ## 20. Recycle bin folder view (multipart plan, 3 parts)
 
 **Summary.** Owner request (2026-11-05): "Folder view for recycle bin. Files and folders must keep their icons and all features must act exactly as in their original locations. Full file browser look." Today `openBin()` is a flat sheet of text rows (5.8). Target: the bin is a place in the normal file browser; you can open deleted folders, see icons / thumbnails, open files in the viewers, Copy / Download out, sort, change view, search.
