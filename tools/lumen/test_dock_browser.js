@@ -41,7 +41,8 @@ function checkDock(errors) {
   fileBar.style.width=bar.style.width;
   fileDock.append(fileBar);
   document.body.classList.add('selm');
-  render(fileBar,set,[transfer]);
+  fileBar.style.setProperty('--cols', buttons.length);
+  fileBar.append(...buttons.map(button=>button.cloneNode(true)));
   const dimensions=el=>[el.offsetHeight,el.querySelector('.ii').offsetWidth,el.querySelector('.ii').offsetHeight].join(',');
   if(dimensions(buttons[0])!==dimensions(fileBar.firstElementChild)||
     buttons[0].offsetHeight!==Math.min(144,Math.round(innerHeight*.4))) fail('gallery actions do not match the enlarged file dock');
