@@ -4729,9 +4729,10 @@ function pickDevice(f,t,extra,after){return new Promise(res=>{
 /* Print target picker: one card per device with how it is connected (Wi-Fi / Mobile data / Tailscale), whether it gives printer access, and its printers as tap targets */
 const CHIPC={wifi:'rgba(46,125,50,.15);color:#2E7D32',ts:'rgba(106,27,154,.15);color:#6A1B9A',mob:'rgba(239,108,0,.16);color:#E65100',ok:'rgba(194,81,0,.15);color:#c25100',off:'rgba(120,120,120,.18);color:#757575',bad:'rgba(198,40,40,.14);color:#C62828'};
 const chip=(t,k)=>{const e=E('em','',t);e.style.cssText='font-size:var(--fs-11);font-style:normal;padding:1px var(--sp-2);border-radius:var(--r-s);white-space:nowrap;background:'+CHIPC[k];return e};
-let PCPRINT=[];
+let PCPRINT=[],pcPrintRevision=0;
 async function refreshPcPrint(scan=false){
-  try{const a=await api('GET','/api/pcprintservers'+(scan?'?scan=1':''),null,5000);if(Array.isArray(a))PCPRINT=a}catch(e){}
+  const revision=pcPrintRevision;
+  try{const a=await api('GET','/api/pcprintservers'+(scan?'?scan=1':''),null,5000);if(revision===pcPrintRevision&&Array.isArray(a))PCPRINT=a}catch(e){}
   return PCPRINT}
 async function addPcPrint(){
   const ip=await dlg({title:'Add PC Print server',msg:'Enter the Windows PC LAN or Tailscale IPv4 address. SMB is not required.',input:{label:'PC IP address'},ok:'Add'});
@@ -4753,7 +4754,25 @@ function pickPrinter(here,wifi,peers,busy){return new Promise(res=>{
   const directIps=new Set(PCPRINT.filter(p=>p.ok).map(p=>p.ip));
   PCPRINT.forEach(p=>{
     const ts=p.via==='Tailscale',d=dev(p.name+' · '+p.ip,ts?'Tailscale':'Wi-Fi',ts?'ts':'wifi');
-    if(!p.ok){acc(d,p.why||'Checking PC Print','off');return}
+    if(!p.ok){
+      acc(d,p.failed?'Offline':'Checking PC Print','off');
+      if(p.failed){
+        const remove=E('button','tbtn out','Remove address');
+        remove.setAttribute('aria-label','Remove PC Print address '+p.ip);
+        remove.onclick=async()=>{
+          remove.disabled=true;
+          try{
+            await api('DELETE','/api/pcprintservers?ip='+enc(p.ip),null,5000);
+            pcPrintRevision++;
+            PCPRINT=PCPRINT.filter(item=>item.ip!==p.ip);
+            sync();
+          }catch(e){toast('Could not remove PC Print address: '+e.message,5000)}
+          finally{remove.disabled=false}
+        };
+        d.box.append(remove);
+      }
+      return;
+    }
     const VIRT=/^(Microsoft (Print to PDF|XPS)|OneNote|Fax|Send To|Root Print Queue)/i,all=(p.printers&&p.printers.length?p.printers:(p.printer?[p.printer]:[])).filter(n=>n===p.printer||!VIRT.test(n));
     all.forEach(n=>add(d,Object.assign({},p,{pn:n}),n+(n===p.printer&&p.problem?' · '+p.problem:''),'PC print service'));
     d.n?cnt(d):acc(d,'PC Print: no printers','off')});
@@ -4761,11 +4780,12 @@ function pickPrinter(here,wifi,peers,busy){return new Promise(res=>{
     const ts=p.via==='Tailscale',d=dev(p.name,ts?'Tailscale':'Wi-Fi',ts?'ts':'wifi');
     wifi.filter(w=>w.viaId===p.id).forEach(w=>add(d,w,w.name+(w.model&&w.model!==w.name?' ('+w.model+')':''),'Wi-Fi printer'));
     if(directIps.has(String(p.ip||'').split(':')[0])){if(d.n)cnt(d);else d.box.remove();return}
-    if(d.n)cnt(d);else acc(d,'checking…','off');
+    if(d.n)cnt(d);else d.box.style.display='none';
     api('GET','/api/printer?dev='+enc(p.id),null,6000).then(r=>{
       if(r&&r.ok){const VIRT=/^(Microsoft (Print to PDF|XPS)|OneNote|Fax|Send To|Root Print Queue)/i,all=(r.printers&&r.printers.length?r.printers:(r.printer?[r.printer]:[])).filter(n=>n===r.printer||!VIRT.test(n));
         all.forEach(n=>add(d,Object.assign({},p,{pn:n}),n+(n===r.printer&&r.problem?' · '+r.problem:''),'PC print service'))}
-      d.n?cnt(d):acc(d,'No printer access','off')}).catch(()=>{d.n?cnt(d):acc(d,'No printer access','off')})});
+      if(d.n){cnt(d);d.box.style.display=''}else d.box.remove();
+    }).catch(()=>{if(!d.n)d.box.remove()})});
   const lan=wifi.filter(w=>!w.viaId);
   if(lan.length){const d=dev('Printers on this Wi-Fi','Wi-Fi','wifi');lan.forEach(w=>add(d,w,w.name+(w.model&&w.model!==w.name?' ('+w.model+')':'')));cnt(d)}
   if(!lan.length){const fm=peers.length||here.length?'No printers found on this Wi-Fi yet.':'No devices or printers found yet.';pn=E('p','',searching?'Searching printers\u2026':fm);if(searching)pn.dataset.s=fm;card.append(pn)}

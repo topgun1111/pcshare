@@ -380,6 +380,7 @@ object Routes {
             "space" -> return ex.json(spaceJson(Jobs.ep(ex.q("dev")).space(vnorm(q["path"] ?: "/"))))
             "pcprintservers" -> {
                 if (ex.method == "POST") PcPrintDiscovery.add(ex.bodyJson().optString("ip"))
+                else if (ex.method == "DELETE") PcPrintDiscovery.remove(ex.q("ip"))
                 else if (ex.method != "GET") throw BadReq("Unsupported method")
                 PcPrintDiscovery.kick(q["scan"] == "1")
                 return ex.json(PcPrintDiscovery.list())

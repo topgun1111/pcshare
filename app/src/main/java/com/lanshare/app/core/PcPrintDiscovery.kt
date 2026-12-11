@@ -49,7 +49,7 @@ object PcPrintDiscovery {
         return ip to (entries[ip]?.optString("name")?.ifBlank { ip } ?: ip)
     }
 
-    fun add(raw: String) {
+    @Synchronized fun add(raw: String) {
         val ip = address(raw) ?: throw BadReq("Enter a private LAN or Tailscale IPv4 address")
         if (ip in own()) throw BadReq("Enter the Windows PC address, not this phone")
         if (ip !in remembered() && remembered().size >= MAX_SAVED) throw BadReq("Too many saved PC Print servers")
@@ -58,7 +58,15 @@ object PcPrintDiscovery {
         Thread({ probe(ip) }, "pcprint-manual").also { it.isDaemon = true; it.start() }
     }
 
-    fun list(): JSONArray {
+    @Synchronized fun remove(raw: String) {
+        val ip = address(raw) ?: throw BadReq("Invalid PC Print address")
+        val current = entries[ip] ?: return
+        if (!current.optBoolean("failed")) throw BadReq("Only offline PC Print addresses can be removed")
+        Cfg.removePcPrintHost(ip)
+        entries.remove(ip)
+    }
+
+    @Synchronized fun list(): JSONArray {
         for (ip in remembered()) entries.putIfAbsent(ip, row(ip, ip, false, "Waiting for PC Print"))
         return JSONArray(entries.values.sortedBy { it.optString("ip") })
     }
@@ -77,16 +85,20 @@ object PcPrintDiscovery {
                 next = row(ip, name, true).put("printers", o.optJSONArray("printers") ?: JSONArray())
                     .put("printer", o.opt("printer") ?: JSONObject.NULL)
                     .put("problem", o.opt("problem") ?: JSONObject.NULL)
-                remember(ip)
             } finally { r.close() }
         } catch (e: Exception) { why = (e.message ?: e.javaClass.simpleName).take(160) }
-        if (next != null) {
-            entries[ip] = next
-            if (old?.optBoolean("ok") != true) PrintLog.ev("pc-discovery-up", null, "ip" to ip, "port" to Jobs.PRINT_PORT)
-        } else if (old != null || ip in remembered()) {
-            entries[ip] = row(ip, old?.optString("name")?.ifBlank { ip } ?: ip, false, why)
-            if (old?.optBoolean("ok") != false || old.optString("why") != why)
-                PrintLog.warn("pc-discovery-down", null, "ip" to ip, "port" to Jobs.PRINT_PORT, "why" to why)
+        synchronized(this) {
+            // A probe started before a removal must not restore the deleted row.
+            if (entries[ip] !== old) return
+            if (next != null) {
+                remember(ip)
+                entries[ip] = next
+                if (old?.optBoolean("ok") != true) PrintLog.ev("pc-discovery-up", null, "ip" to ip, "port" to Jobs.PRINT_PORT)
+            } else if (old != null || ip in remembered()) {
+                entries[ip] = row(ip, old?.optString("name")?.ifBlank { ip } ?: ip, false, why).put("failed", true)
+                if (old?.optBoolean("failed") != true || old.optString("why") != why)
+                    PrintLog.warn("pc-discovery-down", null, "ip" to ip, "port" to Jobs.PRINT_PORT, "why" to why)
+            }
         }
     }
 
