@@ -918,7 +918,7 @@ object Jobs {
         else -> RemoteFs(Core.disc.get(dev) ?: throw IOException("that device is offline"))
     })
 
-    fun start(srcId: String, paths: List<String>, dstId: String, ddir: String, cut: Boolean, label: String, conflict: String = "rename", filesOnly: Boolean = false): String {   // conflict: what to do when the name exists at the destination - rename ("name (1)") | replace | skip
+    fun start(srcId: String, paths: List<String>, dstId: String, ddir: String, cut: Boolean, label: String, conflict: String = "rename", filesOnly: Boolean = false, keepDates: Boolean = filesOnly): String {   // conflict: what to do when the name exists at the destination - rename ("name (1)") | replace | skip
         val src = ep(srcId)
         val dst = ep(dstId)
         val jid = UUID.randomUUID().toString().replace("-", "").take(8)
@@ -926,7 +926,7 @@ object Jobs {
         val job = Job(label).apply { if (dst is VaultFs) { vaultTransfer = true; total = 0 } }
         all[jid] = job
         val cutOk = cut && paths.none { arcSplit(it) != null } && arcSplit(vnorm(ddir)) == null   // nothing can be moved out of / into an archive: it is copied
-        Thread({ work(job, src, dst, srcId, paths, ddir, cutOk, conflict, filesOnly = filesOnly) }, "job-$jid").also { it.isDaemon = true }.start()
+        Thread({ work(job, src, dst, srcId, paths, ddir, cutOk, conflict, filesOnly = filesOnly, keepDates = keepDates) }, "job-$jid").also { it.isDaemon = true }.start()
         return jid
     }
 
@@ -952,8 +952,9 @@ object Jobs {
         val ddir = sp.optString("ddir", "/")
         val cut = sp.optBoolean("cut")
         val filesOnly = sp.optBoolean("filesOnly", false)
+        val keepDates = sp.optBoolean("keepDates", filesOnly)
         val conflict = if (filesOnly) sp.optString("conflict", "rename") else "resume"
-        Thread({ work(job, src, dst, src.id, paths, ddir, cut, conflict, forced, filesOnly) }, "job-$jid").also { it.isDaemon = true }.start()
+        Thread({ work(job, src, dst, src.id, paths, ddir, cut, conflict, forced, filesOnly, keepDates) }, "job-$jid").also { it.isDaemon = true }.start()
         return jid
     }
 
@@ -979,7 +980,7 @@ object Jobs {
         return a
     }
 
-    private fun work(job: Job, src: Endpoint, dst: Endpoint, srcId: String, paths: List<String>, ddir: String, cut: Boolean, conflict: String = "rename", forced: Map<String, String>? = null, filesOnly: Boolean = false) {
+    private fun work(job: Job, src: Endpoint, dst: Endpoint, srcId: String, paths: List<String>, ddir: String, cut: Boolean, conflict: String = "rename", forced: Map<String, String>? = null, filesOnly: Boolean = false, keepDates: Boolean = filesOnly) {
         var dest: String? = null
         val unsim = conflict == "unsim"                      // gallery "copy / move if not similar": skip files whose picture is already at the destination
         val lite = src.id == dst.id && cut && !unsim          // same-device move without a file walk (plain renames)
@@ -1005,7 +1006,7 @@ object Jobs {
             if (left.length() == 0) { job.rid?.let { Partials.dropJob(it) }; return }
             val id = job.rid ?: UUID.randomUUID().toString().replace("-", "").take(8)
             Partials.putJob(id, JSONObject().put("src", src.id).put("dst", dst.id).put("ddir", vnorm(ddir)).put("cut", cut).put("label", job.label)
-                .put("paths", left).put("names", names).put("filesOnly", filesOnly).put("conflict", conflict))
+                .put("paths", left).put("names", names).put("filesOnly", filesOnly).put("keepDates", keepDates).put("conflict", conflict))
             job.resumeId = id
         }
         try {
@@ -1154,8 +1155,8 @@ object Jobs {
                                 }
                             }
                         }
-                        copyFile(job, src, dst, sp, target, counting)   // an existing file is overwritten through a temp file: never half-written
-                        if (filesOnly && dst.id == "local") {
+                        copyFile(job, src, dst, sp, target, counting, keepDates, w.mtime)   // an existing file is overwritten through a temp file: never half-written
+                        if (keepDates && dst.id == "local") {
                             try { galleryMedia.add(Core.local.real(target).absolutePath) } catch (_: Exception) {}
                         }
                         simIdx?.added(vdir(target), target, w.size)
@@ -1228,7 +1229,7 @@ object Jobs {
      * where it stopped - in this loop after a dropped connection, and in a later run (Resume / copy again) because the destination keeps
      * "name.lspart" and [Partials] remembers which version of the source it belongs to. Attempts that make progress do not count as failures.
      */
-    private fun copyFile(job: Job, src: Endpoint, dst: Endpoint, sp: String, target: String, count: Boolean = true) {
+    private fun copyFile(job: Job, src: Endpoint, dst: Endpoint, sp: String, target: String, count: Boolean = true, keepDate: Boolean = false, listedMtime: Long = 0L) {
         var stalls = 0          // failed attempts in a row that got (almost) nowhere
         var tries = 0           // all attempts: a hard stop so a link that always breaks after a little progress cannot loop for ever
         var best = 0L           // furthest point of this file that was ever in the destination
@@ -1247,10 +1248,14 @@ object Jobs {
                 }
                 val f = src.open(sp)
                 try {
-                    val keepMt = (src.id.startsWith("ftp:") || dst.id.startsWith("ftp:") || src.id.startsWith("gd:") || dst.id.startsWith("gd:")) && dst.setsMtime   // copies to / from an FTP server keep the original date
+                    val keepMt = (keepDate || src.id.startsWith("ftp:") || dst.id.startsWith("ftp:") || src.id.startsWith("gd:") || dst.id.startsWith("gd:")) && dst.setsMtime
                     val statMt = { try { src.stat(sp).optLong("mtime") } catch (e: Cancelled) { throw e } catch (_: Exception) { 0L } }
-                    val smt = if (keepMt) statMt() else -1L
                     val can = dst.resumable && f.seekable && f.size >= RESUME_MIN
+                    val smt = when {
+                        !keepMt -> -1L
+                        listedMtime > 0 && !can -> listedMtime
+                        else -> statMt()
+                    }
                     resumeTried = resumeTried || can
                     var off = 0L
                     var tag = ""
@@ -1287,7 +1292,8 @@ object Jobs {
                         }
                     } catch (_: java.util.concurrent.CancellationException) { throw Cancelled() }
                     finally { VaultFs.srcHint.remove() }
-                    if (smt > 0) try { dst.setMtime(target, smt) } catch (e: Cancelled) { throw e } catch (_: Exception) {}
+                    val destinationMtime = if (smt > 0) smt else if (keepMt) listedMtime else 0L
+                    if (destinationMtime > 0) try { dst.setMtime(target, destinationMtime) } catch (e: Cancelled) { throw e } catch (_: Exception) {}
                 } finally { f.close() }
                 if (count) job.files++
                 return

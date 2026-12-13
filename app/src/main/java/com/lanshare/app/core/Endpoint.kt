@@ -22,7 +22,7 @@ data class Item(val name: String, val dir: Boolean, val size: Long, val mtime: L
 }
 
 /** [skip] = an entry that could not be walked (link, unreadable folder): never copied, and its parent must not be deleted after a move. */
-data class WalkItem(val rel: String, val dir: Boolean, val size: Long, val skip: Boolean = false) {
+data class WalkItem(val rel: String, val dir: Boolean, val size: Long, val skip: Boolean = false, val mtime: Long = 0L) {
     fun toJson(): JSONObject = JSONObject().put("rel", rel).put("dir", dir).put("size", size).also { if (skip) it.put("skip", true) }
 }
 

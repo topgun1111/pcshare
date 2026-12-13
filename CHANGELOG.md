@@ -7,6 +7,12 @@
 
 
 
+## 2026-12-13 - Gallery copy dates
+
+### Fixed
+
+- Photos and videos copied into a PCShare album keep their original file dates, so they sort under the same dates on the receiving device.
+
 ## 2026-12-11 - Message send confirmation
 
 ### Added

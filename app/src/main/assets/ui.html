@@ -2897,7 +2897,7 @@ function galView(a){
     pst.append(E('span','',(S.clip.op==='cut'?'Cut ':'Copied ')+S.clip.paths.length+' item(s) from '+devName(S.clip.dev)));
     const pbn=E('button','tbtn fill','Paste here');
     pbn.onclick=async()=>{try{const cf=await askConflicts('local',a.path,S.clip.paths,S.clip.dev,true);if(!cf)return;
-      const r=await api('POST','/api/paste',{dev:'local',dir:a.path,conflict:cf});watchJob(r.job);
+      const r=await api('POST','/api/paste',{dev:'local',dir:a.path,conflict:cf,gallery:true});watchJob(r.job);
       if(await track(r.job)){await api('POST','/api/clip',{op:'clear'});S.clip=null;renderBar()}
       if(o._for===tok)reload()}catch(e){toast('\u26a0 '+e.message,5000)}};
     const xb=E('button','ibtn');xb.append(ic('close'));xb.setAttribute('aria-label','Clear clipboard');

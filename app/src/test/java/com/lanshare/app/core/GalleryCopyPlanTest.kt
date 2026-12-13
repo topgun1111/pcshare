@@ -5,15 +5,15 @@ import org.junit.Test
 import java.io.IOException
 
 class GalleryCopyPlanTest {
-    @Test fun bulkAlbumUsesOneListingAndPreservesSizes() {
+    @Test fun bulkAlbumUsesOneListingAndPreservesSizesAndDates() {
         var requests = 0
         val plan = GalleryCopyPlan { dir ->
             assertEquals("/DCIM/Camera", dir)
             requests++
-            (0 until 1000).map { Item("photo $it.jpg", false, it.toLong(), 0L) }
+            (0 until 1000).map { Item("photo $it.jpg", false, it.toLong(), 1_700_000_000L + it) }
         }
         for (i in 0 until 1000) {
-            assertEquals(listOf(WalkItem("", false, i.toLong())), plan.walk("/DCIM/Camera/photo $i.jpg"))
+            assertEquals(listOf(WalkItem("", false, i.toLong(), mtime = 1_700_000_000L + i)), plan.walk("/DCIM/Camera/photo $i.jpg"))
         }
         assertEquals(1, requests)
     }

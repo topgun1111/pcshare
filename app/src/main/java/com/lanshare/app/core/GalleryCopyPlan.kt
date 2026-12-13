@@ -20,7 +20,7 @@ internal class GalleryCopyPlan(private val list: (String) -> List<Item>) {
         }.getOrThrow()
         val item = items[vbase(p)] ?: throw NotFound("Source file no longer exists")
         if (item.dir) throw BadReq("Source is no longer a file")
-        return listOf(WalkItem("", false, item.size.coerceAtLeast(0L)))
+        return listOf(WalkItem("", false, item.size.coerceAtLeast(0L), mtime = item.mtime))
     }
 }
 

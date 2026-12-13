@@ -534,7 +534,8 @@ object Routes {
                 if (Clip.isEmpty()) throw BadReq("clipboard is empty")
                 val cut = Clip.op == "cut"
                 ex.json(JSONObject().put("job", Jobs.start(Clip.dev!!, Clip.paths, b.getString("dev"), b.getString("dir"), cut,
-                    if (cut) "Moving" else "Copying", b.optString("conflict", "rename"))))
+                    if (cut) "Moving" else "Copying", b.optString("conflict", "rename"),
+                    keepDates = b.getString("dev") == "local" && b.optBoolean("gallery"))))
             }
             "send" -> ex.json(JSONObject().put("job", Jobs.start(b.getString("dev"), b.getJSONArray("paths").strings(),
                 b.getString("to"), INBOX, false, "Sending")))
